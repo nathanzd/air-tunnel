@@ -191,5 +191,6 @@ export function createFlow(scene,paint,fit,roadTick){
  $('slice').onchange=()=>{if($('slice').checked&&$('renderStyle').value==='section')$('renderStyle').value='speed';refresh(true)}
  $('pause').onclick=()=>{paused=!paused;play()}
  document.addEventListener('visibilitychange',play)
- return {redraw(){refresh(true)},clear(){block=null;field=null;refresh(false)},update(data,pressure,d,mask,geo,grid,ground,fine){block=fine;road=ground;floor=road?.floor||0;air=pressure;original=geo;voxel=grid;let first=!field;field=data;D=d;W=5*D;B=3*D;solid=mask;if(first){locate();let [a,b]=bounds[+($('sectionMode').value==='top')];$('sectionPos').max=b-a;$('sectionPos').value=Math.floor((b-a)/2)}refresh(first)}}
+ function releaseGeometry(){original=voxel=null;traces.release()}
+ return {releaseGeometry,redraw(){refresh(true)},clear(){block=null;field=null;refresh(false)},update(data,pressure,d,mask,geo,grid,ground,fine){block=fine;road=ground;floor=road?.floor||0;air=pressure;original=geo;voxel=grid;let first=!field;field=data;D=d;W=5*D;B=3*D;solid=mask;if(first){locate();let [a,b]=bounds[+($('sectionMode').value==='top')];$('sectionPos').max=b-a;$('sectionPos').value=Math.floor((b-a)/2)}refresh(first)}}
 }

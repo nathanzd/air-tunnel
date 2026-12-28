@@ -1,13 +1,14 @@
 // Self-contained for use in an import worker. Avoid retaining all text tokens.
-export function parse(buf,obj,max=1000000){
+export function parse(buf,obj,max=obj?1000000:2400000){
  const limit=max*9,view=new DataView(buf)
  if(!buf.byteLength)throw Error('O arquivo está vazio. Exporte o modelo novamente.')
  const count=buf.byteLength>=84?view.getUint32(80,true):0
  const binary=!obj&&count>0&&84+50*count<=buf.byteLength
  function invalid(){throw Error('Geometria inválida. Verifique os vértices e as faces do arquivo.')}
- function tooLarge(){throw Error('O modelo excede '+(max===1000000?'1 milhão de':'200 mil')+' triângulos.')}
+ function tooLarge(){throw Error('O modelo excede '+max.toLocaleString('pt-BR')+' triângulos.'+(max===200000?' Use a versão 3D para modelos maiores.':''))}
  if(binary&&count>max)tooLarge()
- let data=new Float64Array(binary?count*9:Math.min(limit,Math.max(900,Math.ceil(buf.byteLength/6))))
+ // Binary STL already stores float32. Reuse the output array for normalization.
+ let data=binary?new Float32Array(count*9):new Float64Array(Math.min(limit,Math.max(900,Math.ceil(buf.byteLength/6))))
  let n=0
  const low=[Infinity,Infinity,Infinity],high=[-Infinity,-Infinity,-Infinity]
  function emit(x,y,z){
@@ -72,7 +73,7 @@ export function parse(buf,obj,max=1000000){
  if(!n||n%9)invalid()
  const extent=high.map((v,k)=>v-low[k]),L=Math.max(...extent)
  if(!Number.isFinite(L)||L<=0)invalid()
- const result=new Float32Array(n)
+ const result=binary?data:new Float32Array(n)
  for(let i=0;i<n;i++)result[i]=(data[i]-low[i%3]-.5*extent[i%3])/L
  return result
 }

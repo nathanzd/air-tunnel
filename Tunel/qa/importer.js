@@ -38,7 +38,7 @@ export function install(onModel,is2D=false){
  if(file.size>mb*1000000)throw Error('O limite é '+mb+' MB'+(is2D?'. Use a versão 3D para arquivos de até 120 MB.':'.'))
  picker.disabled=true
  label.textContent='Lendo modelo…'
- const mesh=await readModel(file,/\.obj$/i.test(file.name),is2D?200000:1000000)
+ const mesh=await readModel(file,/\.obj$/i.test(file.name),is2D?200000:undefined)
  label.textContent='Preparando a malha…'
  await new Promise(resolve=>setTimeout(resolve,0))
  await onModel(mesh,file.name)

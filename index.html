@@ -118,7 +118,7 @@ strong{display:block;font-size:22px;color:#fafafa;font-weight:500}#err{color:#ff
 <label id="upload"><span id="uploadText" aria-live="polite">↑ Importar STL ou OBJ</span><input type="file" id="file" accept=".obj,.stl,model/stl" aria-describedby="dropHint importError"></label>
 <small id="dropHint">Ou arraste o arquivo para a página.</small>
 <div id="importError" role="alert"></div>
-<small id="filename">Blender · Z para cima, frente em −X. Exporte uma malha fechada, até 1 milhão de triângulos e 120 MB.</small>
+<small id="filename">Blender · Z para cima, frente em −X. Use uma malha fechada de até 120 MB. STL até 2,4 milhões de triângulos e OBJ até 1 milhão.</small>
 <small id="carinfo" hidden></small><label for="display">Visualização</label><select id="display"><option>Modelo original com mapa</option><option>Malha CFD</option></select>
 <div class="pair"><div><label for="angle">Ataque (°)</label><input type="number" id="angle" value="8" min="-90" max="90"></div><div><label for="yaw">Giro Z (°)</label><input type="number" id="yaw" value="0" min="-180" max="180"></div>
 <div><label for="length">Dimensão (m)</label><input type="number" id="length" min=".001" max="1000" step="any" value="1"></div><div><label for="speed">Vento (m/s)</label><input type="number" id="speed" min=".01" max="80" step="any" value="10"></div></div>
@@ -149,4 +149,4 @@ strong{display:block;font-size:22px;color:#fafafa;font-weight:500}#err{color:#ff
 <small id="meshCaption"></small></details>
 <button class="nzd-action" id="run">▶ Simular</button><button id="stop" disabled>Interromper</button>
 <p>Informe a maior dimensão antes da rotação, em metros. Para asas, use a área em planta como referência. A malha 48 exige bastante memória e pode levar vários minutos.</p></aside></main>
-<script src="bundle.js?v=stl2"></script></body></html>
+<script src="bundle.js?v=stl3"></script></body></html>

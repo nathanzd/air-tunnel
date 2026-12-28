@@ -12,7 +12,9 @@ Selecione **Importar STL ou OBJ** ou arraste um arquivo para a página. O leitor
 
 O Fastback GT inicia com piso móvel e pneus girando. O vento e o piso seguem +X. A velocidade angular em torno de Y é −U/R, dando +U na parte inferior do pneu. Para comparar, use o mesmo modelo com piso fixo ou móvel e pneus travados ou girando. A combinação de piso fixo com rotação, ou piso móvel com travamento, representa escorregamento. A distância ao chão é medida da base do modelo.
 
-Em arquivos externos STL/OBJ, use uma malha fechada de até 120 MB e 1 milhão de triângulos. Para rodas giratórias, use o veículo alinhado com a frente em −X e Z para cima. Confira raio, largura, bitola e a distância dos eixos à frente do veículo. As quatro rodas são aproximadas por envelopes cilíndricos idênticos. A geometria CFD é fixa. Os raios do Fastback giram visualmente e os arcos são indicadores. O movimento é mostrado em tempo ilustrativo.
+No 3D, use uma malha fechada de até 120 MB. O limite é de 2,4 milhões de triângulos para STL e 1 milhão para OBJ. Os dois limites se aplicam ao mesmo tempo. Um STL binário de 120 MB comporta até 2.399.998 triângulos. A importação preserva todas as faces, e a resolução da simulação continua definida pela malha CFD.
+
+Para rodas giratórias, use o veículo alinhado com a frente em −X e Z para cima. Confira raio, largura, bitola e a distância dos eixos à frente do veículo. As quatro rodas são aproximadas por envelopes cilíndricos idênticos. A geometria CFD é fixa. Os raios do Fastback giram visualmente e os arcos são indicadores. O movimento é mostrado em tempo ilustrativo.
 
 ## Refinamento automático
 

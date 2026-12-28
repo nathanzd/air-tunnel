@@ -115,5 +115,6 @@ export function createTraces(scene,paint,fit){
  document.getElementById("traceCount").textContent=id+" pontos de partida"
  view.commit()
  }
- return {bind,trace,tick:view.tick,show:view.show}
+ function release(){geometry=actual=wall=source=null}
+ return {bind,trace,release,tick:view.tick,show:view.show}
 }

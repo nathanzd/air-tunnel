@@ -130,8 +130,13 @@ for(const key of ['cutCenter','cutTires'])$(key).onclick=()=>{
  meshPreview()
 }
 function setGeometry(){
+ stream.releaseGeometry()
  const geo=new T.BufferGeometry()
- geo.setAttribute('position',new T.BufferAttribute(shapes[val('model')].slice(),3))
+ // The free, unrotated preview can share the imported coordinates. Rotation
+ // and ground alignment modify positions, so keep the source intact there.
+ const source=shapes[val('model')]
+ const transform=val('yaw')||val('angle')||$('ground').value!=='free'
+ geo.setAttribute('position',new T.BufferAttribute(transform?source.slice():source,3))
  if(val('yaw'))geo.rotateZ(val('yaw')*Math.PI/180)
  if(val('angle'))geo.rotateY(val('angle')*Math.PI/180)
  geo.computeVertexNormals()

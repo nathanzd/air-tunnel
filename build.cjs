@@ -1,0 +1,5 @@
+const fs=require('node:fs')
+const build=require('./Tunel/qa/node_modules/esbuild')
+build.buildSync({entryPoints:['Tunel/qa/app.js'],outfile:'Tunel/bundle.js',bundle:true,minify:true})
+const page=fs.readFileSync('Tunel/3d.html','utf8').replace('<title>', '<base href="./Tunel/"><title>')
+fs.writeFileSync('index.html',page)

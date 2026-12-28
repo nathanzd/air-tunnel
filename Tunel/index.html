@@ -1,0 +1,170 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fluxo · Túnel de vento</title><link rel="stylesheet" href="nathanzd.css">
+<style>
+*{box-sizing:border-box}body.nzd{font-size:15px}header,footer,.row,label{display:flex;align-items:center;justify-content:space-between;gap:10px}
+header{flex-wrap:wrap;background:#060606;padding:18px 4%;border-bottom:1px solid #303030}header b{font-size:23px;letter-spacing:-1px}b svg{vertical-align:middle;margin-right:9px}
+main{width:92%;max-width:1600px;margin:30px auto;display:grid;grid-template-columns:minmax(0,1fr) 270px;gap:32px}
+aside{border-left:1px solid #303030;padding-left:26px;min-width:0}h1,h2{margin:0;letter-spacing:-.045em}h1{font-size:30px}h2{font-size:21px}
+small,summary,p,footer{color:#bbb;font-size:14px}em{font:700 19px "Nathanzd Pixel",monospace;color:#73e6cd}
+button,select{cursor:pointer;background:#151515;color:white;border:1px solid #444;border-radius:6px;min-height:44px;padding:0 13px;font:inherit;max-width:100%}button:hover{border-color:white}select,aside button,input[type=range]{width:100%}input{accent-color:#72e2ca;margin:0;height:32px}label{margin:17px 0 5px}output{font-variant-numeric:tabular-nums;color:#8ce5d1}
+canvas{width:100%;display:block}figure{margin:20px 0 12px;background:#071522;border:1px solid #344150;position:relative}figure span{position:absolute;top:5%;left:3%;font:700 18px "Nathanzd Pixel",monospace;color:white}
+i{background:linear-gradient(90deg,#060d1c,#133463,#008caa,#70f3cd,#ffcf68);height:8px;flex:1}
+footer{margin:25px 0;border-block:1px solid #303030;padding:18px 0;flex-wrap:wrap}strong{display:block;color:white;font-size:21px;font-weight:500;font-variant-numeric:tabular-nums}
+summary{cursor:pointer;padding:10px 0}#error{color:#ffbf88;overflow-wrap:anywhere}#name{overflow-wrap:anywhere}aside button{margin-top:10px}
+@media(max-width:850px){main{grid-template-columns:100%;margin:16px auto;gap:15px}aside{border:0;padding:0}h1{font-size:23px}header b{font-size:19px}.row{flex-wrap:wrap}figure span{font-size:14px}footer{gap:14px}strong{font-size:17px}}
+</style>
+<body class="nzd"><header><b><svg width="37" height="31" fill="none" stroke="#81ecd3" stroke-width="3" viewBox="0 0 37 31"><path d="M0 9H17Q23 9 27 3H37M0 16H37M0 23H17Q23 23 27 29H37"/></svg>Fluxo</b><a style="color:#82e3ce" href="3d.html">CFD 3D ↗</a><em id="state" role="status"></em></header>
+<main><section><div class="row"><h1>Túnel de vento <em>2D</em></h1><div><button id="reset" aria-label="Reiniciar cálculo">↺ Reiniciar</button> <button class="nzd-action" id="play"></button></div></div>
+<figure><canvas id="view" width="1200" height="600" aria-label="Campo de velocidades com vento da esquerda para a direita"></canvas><span>VENTO ⟶</span></figure>
+<div class="row"><small>0 m/s</small><i></i><small id="max"></small></div>
+<footer><div>Vento de entrada<strong id="wind"></strong></div><div>Pico na malha<strong id="peak"></strong></div><div>Bloqueio vertical<strong id="block"></strong></div><div>Iterações<strong id="iter"></strong></div></footer>
+<details open><summary>Como interpretar o ensaio</summary><p>As cores mostram a velocidade local. Os traços acompanham o ar. Compare modelos na mesma escala relativa e no mesmo número de iterações. O bloqueio indica a altura ocupada pelo perfil no túnel.</p>
+<p>Simulação qualitativa por Boltzmann em rede (D2Q9, 240 × 120). O vento em m/s define a escala das velocidades. A viscosidade numérica é fixa e o padrão normalizado independe dessa escala. Limites superior e inferior periódicos. O modelo é ajustado ao domínio pela maior dimensão original. Detalhes finos podem desaparecer. Sem previsão de forças ou validação de engenharia.</p></details>
+</section><aside><h2>Modelo</h2><label for="shape">Geometria</label><select id="shape"><option>Perfil aerodinâmico</option><option>Cilindro</option><option>Bloco</option><option>Carro</option></select>
+<button id="upload">↑ Importar STL ou OBJ</button><input hidden id="file" type="file" accept=".stl,.obj"><small id="name">Projeção lateral · eixo Z para cima</small><div id="error" role="alert"></div>
+<label for="yaw">Giro em Z <output id="yo"></output></label><input type="range" id="yaw" min="-180" max="180" step="5" value="0" disabled>
+<label for="angle">Ângulo de ataque <output id="ao"></output></label><input type="range" id="angle" min="-90" max="90" value="8">
+<label for="size">Tamanho relativo <output id="so"></output></label><input type="range" id="size" min="15" max="60" value="45">
+<label for="speed">Velocidade <output id="vo"></output></label><input type="range" id="speed" min="1" max="60" value="20">
+<label><span>Traços do fluxo</span><input type="checkbox" checked id="trails"></label>
+<button id="save">Salvar imagem PNG</button>
+<details><summary>Importar do Blender</summary><p>Aplique as transformações e exporte em STL ou OBJ com Z para cima e o nariz apontando para −X. Use até 200 mil triângulos e 30 MB. O simulador preenche a projeção de todas as faces. Os arquivos ficam no seu computador.</p></details></aside></main>
+<script>
+const $=id=>document.getElementById(id), W=240,H=120,N=W*H,U=.065,
+dx=[0,1,0,-1,0,1,-1,-1,1],dy=[0,0,1,0,-1,1,1,-1,-1],rev=[0,3,4,1,2,7,8,5,6],wt=[4/9,1/9,1/9,1/9,1/9,1/36,1/36,1/36,1/36],
+field=()=>new Float32Array(N),vx=field(),vy=field(),solid=field(),ctx=$('view').getContext('2d'),
+layer=document.createElement('canvas'),g=layer.getContext('2d',{willReadFrequently:true})
+layer.width=W;layer.height=H
+let f=new Float32Array(N*9),b=f.slice(),ticks=0,mesh,playing=!matchMedia('(prefers-reduced-motion: reduce)').matches,particles=[],path
+function parse(buf,obj){
+ const t=[],v=[],d=new DataView(buf),n=buf.byteLength>=84?d.getUint32(80,true):0
+ if(!obj&&n&&84+50*n<=buf.byteLength){
+ if(n>200000)throw Error()
+ for(let j=0;j<n;j++)for(let k=0;k<9;k++)t.push(d.getFloat32(96+j*50+4*k,true))
+ }else for(let line of new TextDecoder().decode(buf).split(/\r?\n/)){
+ let [op,...a]=line.split('#')[0].trim().split(/\s+/)
+ if(obj&&op==='v')v.push(a.slice(0,3).map(Number))
+ if(obj&&op==='f'){
+ let ids=a.map(s=>{let i=Number(s.split('/')[0]);return v[i<0?v.length+i:i-1]})
+ for(let k=2;k<ids.length;k++){t.push(...ids[0],...ids[k-1],...ids[k]);if(t.length>1800000)throw Error()}
+ }
+ if(!obj&&op==='vertex')t.push(...a.slice(0,3).map(Number))
+ if(t.length>1800000)throw Error()
+ }
+ if(!t.length||t.length%9||!t.every(Number.isFinite))throw Error()
+ let lo=[Infinity,Infinity,Infinity],hi=lo.map(x=>-x)
+ t.forEach((x,i)=>{let k=i%3;lo[k]=Math.min(lo[k],x);hi[k]=Math.max(hi[k],x)})
+ let l=Math.max(...hi.map((x,k)=>x-lo[k]))
+ if(!l||!isFinite(l))throw Error()
+ return Float32Array.from(t,(x,i)=>(x-lo[i%3])/l-(hi[i%3]-lo[i%3])/(2*l))
+}
+$('upload').onclick=()=>$('file').click()
+$('file').onchange=async e=>{
+ let file=e.target.files[0];if(!file)return
+ e.target.value=''
+ try{
+ if(file.size>30000000||!/\.(obj|stl)$/i.test(file.name))throw Error()
+ mesh=parse(await file.arrayBuffer(),/\.obj$/i.test(file.name))
+ let s=$('shape');s.options[4]=new Option('Modelo importado');s.selectedIndex=4
+ $('name').textContent=file.name+' · '+mesh.length/9+' triângulos'
+ $('angle').value=$('yaw').value=0;reset()
+ }catch{$('error').textContent='Falha ao ler o modelo. Confira o formato, as faces e os limites de importação.'}
+}
+function geometry(){
+ let m=$('shape').selectedIndex,a=+$('angle').value*Math.PI/180,r=+$('yaw').value*Math.PI/180,L=+$('size').value*H/100
+ $('yaw').disabled=m!==4;$('name').hidden=m!==4
+ $('ao').value=$('angle').value+'°';$('yo').value=$('yaw').value+'°';$('so').value=$('size').value+'%'
+ g.clearRect(0,0,W,H);g.save();g.translate(92,60);g.rotate(a);g.scale(L,L)
+ path=new Path2D()
+ if(m===0){
+ for(let sign of [1,-1])for(let i=0;i<=100;i++){
+ let x=sign===1?i/100:1-i/100
+ path.lineTo(x-.5,sign*.75*(.2969*Math.sqrt(x)-.126*x-.3516*x*x+.2843*x**3-.1036*x**4))
+ }path.closePath()
+ }else if(m===1)path.arc(0,0,.5,0,7)
+ else if(m===2)path.rect(-.5,-.32,1,.64)
+ else if(m===3)path=new Path2D('M-.5 .1 L-.46 -.02 -.25 -.06 -.09 -.19 .16 -.19 .36 -.07 .49 -.04 .5 .13 H-.5Z M-.36 .13 a.075 .075 0 1 0 .15 0 a.075 .075 0 1 0 -.15 0 M.22 .13 a.075 .075 0 1 0 .15 0 a.075 .075 0 1 0 -.15 0')
+ else{
+ let c=Math.cos(r),s=Math.sin(r)
+ for(let j=0;j<mesh.length;j+=9){
+ g.beginPath()
+ for(let k=j;k<j+9;k+=3)g.lineTo(mesh[k]*c-mesh[k+1]*s,-mesh[k+2])
+ g.fill()
+ }}
+ g.fill(path);g.restore()
+ let data=g.getImageData(0,0,W,H).data,min=H,max=-1
+ for(let i=0;i<N;i++)if(solid[i]=+(data[4*i+3]>60)){min=Math.min(min,i/W|0);max=Math.max(max,i/W|0)}
+ $('block').textContent=Math.round(Math.max(0,max-min+1)*100/H)+'%'
+ $('error').textContent=max<0?'Projeção vazia. Gire ou amplie o modelo.':''
+}
+function reset(){
+ geometry();ticks=0
+ for(let i=0;i<N;i++){
+ vx[i]=solid[i]?0:U;vy[i]=0
+ for(let k=0;k<9;k++){let q=3*dx[k]*U;f[i*9+k]=wt[k]*(1+q+.5*q*q-1.5*U*U)}
+ }
+ particles=Array.from({length:1700},()=>[Math.random()*W,Math.random()*H])
+ draw()
+}
+function step(){
+ for(let i=0;i<N;i++){
+ if(solid[i])continue
+ let p=i*9,x=i%W,rho=0,u=0,v=0
+ for(let k=0;k<9;k++){let z=f[p+k];rho+=z;u+=z*dx[k];v+=z*dy[k]}
+ u/=rho;v/=rho
+ if(!x){rho=1;u=U;v=0}
+ if(!(rho>.5&&rho<1.6)){toggle(false);$('error').textContent='Cálculo instável. Reduza o tamanho e reinicie.';return}
+ vx[i]=u;vy[i]=v
+ let base=1-1.5*(u*u+v*v)
+ for(let k=0;k<9;k++){
+ let q=3*(dx[k]*u+dy[k]*v),eq=wt[k]*rho*(base+q+.5*q*q),val=x?f[p+k]+1.72*(eq-f[p+k]):eq
+ if(x+dx[k]<0||x+dx[k]>=W)continue
+ let j=i+dx[k]+W*dy[k];if(j<0)j+=N;if(j>=N)j-=N
+ if(solid[j])b[p+rev[k]]=val;else b[j*9+k]=val
+ }}
+ for(let p=0;p<N*9;p+=9*W)for(let k=1;k<9;k++){
+ if(dx[k]>0)b[p+k]=wt[k]*(1+3*U+3*U*U)
+ if(dx[k]<0)b[p+9*(W-1)+k]=b[p+9*(W-2)+k]
+ }
+ ;[f,b]=[b,f];ticks++
+}
+const img=g.createImageData(W,H),palette=[[6,13,28],[19,52,99],[0,140,170],[112,243,205],[255,207,104]]
+function draw(move=0){
+ let peak=0,V=+$('speed').value
+ for(let i=0;i<N;i++){
+ let z=Math.sqrt(vx[i]**2+vy[i]**2)/U;peak=Math.max(peak,z)
+ let h=Math.min(3.999,z*2),a=h|0
+ for(let k=0;k<3;k++)img.data[4*i+k]=solid[i]?242:palette[a][k]+(h-a)*(palette[a+1][k]-palette[a][k])
+ img.data[4*i+3]=255
+ }
+ g.putImageData(img,0,0);ctx.drawImage(layer,0,0,1200,600)
+ ctx.fillStyle='#f6f6f3'
+ for(let i=0;i<N;i++)if(solid[i])ctx.fillRect(i%W*5,(i/W|0)*5,5,5)
+ if($('trails').checked){
+ ctx.beginPath()
+ for(let p of particles){
+ let [x,y]=p,i=Math.floor(x)+Math.floor(y)*W
+ if(x<0||x>=W||y<0||y>=H||solid[i]||Math.random()<.002*move){p[0]=Math.random()*W;p[1]=Math.random()*H;continue}
+ ctx.moveTo(x*5,y*5);ctx.lineTo(x*5+vx[i]*135,y*5+vy[i]*135)
+ p[0]+=vx[i]*move;p[1]+=vy[i]*move
+ }
+ ctx.strokeStyle='#ecffff99';ctx.lineWidth=1.4;ctx.stroke()
+ }
+ $('wind').textContent=V+' m/s';$('max').textContent='≥ '+V*2+' m/s';$('vo').value=V+' m/s'
+ $('peak').textContent=(peak*V).toFixed(1).replace('.',',')+' m/s';$('iter').textContent=ticks
+}
+function toggle(run){
+ playing=run;$('play').textContent=run?'Ⅱ Pausar':'▶ Iniciar';$('state').textContent=run?'● SIMULANDO':'Ⅱ PAUSADO'
+}
+$('play').onclick=()=>toggle(!playing)
+$('reset').onclick=reset
+for(let id of ['shape','size','angle','yaw'])$(id).oninput=reset
+for(let id of ['speed','trails'])$(id).oninput=()=>draw()
+$('save').onclick=()=>{let link=document.createElement('a');link.download='fluxo-'+ticks+'.png';link.href=$('view').toDataURL();link.click()}
+function frame(){
+ if(playing&&!document.hidden){for(let i=0;i<5&&playing;i++)step();draw(5)}
+ requestAnimationFrame(frame)
+}
+toggle(playing);reset();frame()
+</script></body></html>
+

@@ -1,0 +1,14 @@
+/*.zip
+/Tunel/qa/*
+!/Tunel/qa/app.js
+!/Tunel/qa/car.js
+!/Tunel/qa/flow.js
+!/Tunel/qa/lineview.js
+!/Tunel/qa/parse.js
+!/Tunel/qa/solver.js
+!/Tunel/qa/surface.js
+!/Tunel/qa/traces.js
+!/Tunel/qa/wake.js
+!/Tunel/qa/package.json
+!/Tunel/qa/package-lock.json
+/Tunel/comparacao.html

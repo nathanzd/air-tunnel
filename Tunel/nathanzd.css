@@ -1,0 +1,68 @@
+@font-face {
+  font-family: "Nathanzd Pixel";
+  src: url("./PixelOperator-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-display: swap;
+}
+.nzd {
+  --nzd-bg: #090909;
+  --nzd-header: #060606;
+  --nzd-field: #151515;
+  --nzd-text: #fafafa;
+  --nzd-muted: #bbb;
+  --nzd-line: #303030;
+  --nzd-border: #777;
+  color-scheme: dark;
+  background: var(--nzd-bg);
+  color: var(--nzd-text);
+  font: 17px/1.55 Arial, sans-serif;
+}
+body.nzd { margin: 0 }
+.nzd .nzd-wrap { width: min(1120px, 88%); margin-inline: auto }
+.nzd .nzd-brand { font: 700 32px/1 "Nathanzd Pixel", monospace; color: inherit }
+.nzd .nzd-title {
+  font-size: clamp(2rem, 4vw, 3.625rem);
+  line-height: 1.1;
+  letter-spacing: -.045em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.nzd .nzd-action, .nzd .nzd-field {
+  box-sizing: border-box;
+  min-height: 44px;
+  max-width: 100%;
+  font: inherit;
+}
+.nzd .nzd-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: white;
+  color: var(--nzd-bg);
+  border: 1px solid white;
+  border-radius: 30px;
+  padding: 10px 21px;
+  text-decoration: none;
+  cursor: pointer;
+}
+.nzd .nzd-action.nzd-secondary {
+  background: transparent;
+  color: var(--nzd-text);
+  border-color: var(--nzd-border);
+}
+.nzd .nzd-action:enabled:hover, .nzd a.nzd-action[href]:hover {
+  background: #ccc;
+  color: #090909;
+}
+.nzd .nzd-action:disabled { opacity: .65; cursor: not-allowed }
+.nzd .nzd-field {
+  padding: 14px;
+  border: 1px solid var(--nzd-border);
+  border-radius: 8px;
+  background: var(--nzd-field);
+  color: var(--nzd-text);
+}
+.nzd :focus-visible { outline: 2px solid white; outline-offset: 4px }
+@media (max-width: 850px) {
+  .nzd .nzd-brand { font-size: 26px }
+}

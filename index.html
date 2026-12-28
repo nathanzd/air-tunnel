@@ -1,0 +1,111 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<base href="./Tunel/"><title>Fluxo 3D · CFD</title><link rel="stylesheet" href="nathanzd.css">
+<style>
+*{box-sizing:border-box}body.nzd{font-size:15px;font-variant-numeric:tabular-nums}header,.bar,.scale,nav{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+header{padding:14px 4%;background:#060606;border-bottom:1px solid #303030}b{font-size:22px;letter-spacing:-1px}
+em{font:700 19px "Nathanzd Pixel",monospace;color:#82e3ce}a,small,p,summary,label{color:#bbb;font-size:14px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:32px;width:92%;max-width:1650px;margin:24px auto}
+aside{border-left:1px solid #303030;padding-left:24px}section,aside{min-width:0}h1,h2{letter-spacing:-.04em;margin:0}h1{font-size:28px}h2{font-size:20px}
+button,input,select{background:#151515;border:1px solid #484848;border-radius:6px;font:inherit;color:white;min-height:44px;padding:0 11px;width:100%;min-width:0}button,select,summary{cursor:pointer}button:hover{border-color:white}button:disabled{opacity:.5;cursor:default}button{width:auto}
+label{display:block;margin:12px 0 5px}aside button{width:100%;margin-top:10px}.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+figure{margin:14px 0 8px;height:clamp(310px,49vh,680px);background:#0c1219;position:relative;overflow:hidden;border:1px solid #28333d}
+canvas{width:100%;height:100%;display:block;touch-action:none}figure em,figure small{position:absolute;left:14px;top:10px;pointer-events:none}figure em{background:#070f18da;padding:2px 6px}figure small{top:auto;bottom:10px;background:#060606c9;color:#eee;padding:3px 8px;max-width:92%}
+.scale{flex-wrap:nowrap;font-size:13px}.scale i{flex:1;height:9px;background:linear-gradient(90deg,#1836df,#00a6ee,#22d395,#ffa04a,#d52b35)}
+footer{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;border-block:1px solid #333;margin:20px 0;padding:14px 0;color:#bbb;font-size:14px}
+strong{display:block;font-size:22px;color:#fafafa;font-weight:500}#err{color:#ffc68a}#filename,#err{overflow-wrap:anywhere}progress{width:100%;accent-color:#82e3ce;height:8px}
+@media(max-width:900px){main{grid-template-columns:100%;gap:16px}aside{border:0;padding:0}footer{grid-template-columns:1fr 1fr}strong{font-size:19px}}
+#flowbar{justify-content:flex-start;margin:12px 0}#flowbar select{width:auto}#flowbar label{display:flex;align-items:center;gap:6px;margin:0;min-height:44px}#slice{width:18px;accent-color:#82e3ce}#flowkey{margin-bottom:12px}#flowkey i{background:linear-gradient(90deg,#122945,#195f95,#00adbf,#76f4ce,#ffcb62)}#flowbar button,#flowbar select{font-size:14px}
+[hidden]{display:none!important}#sections{margin-bottom:10px}#contrast,#sections select,#surface{width:auto}#sliderBox{flex:1;min-width:144px}#sectionPos{padding:0;accent-color:#82e3ce;vertical-align:middle}#offset{font-size:13px}#pressureKey,#shearKey{margin-top:10px}#shearKey i{background:linear-gradient(90deg,#102653,#058ea8,#69e5c9,#ffbd4c,#ef4035)}
+#lineTools{margin:8px 0 14px;padding:12px 0;border-block:1px solid #303030}
+#inspectPanel{margin-top:8px}#pulseSpeed{width:auto;font-size:14px}#plot{height:66px;cursor:crosshair;touch-action:none;background:#0c141d}
+#lineTools label,.airkey{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#lineTools input{accent-color:#8ce8ef;min-height:30px;padding:0;width:165px;max-width:100%}
+#lineTools #probeDistance{width:100%}#reading{color:#ffd477}.airkey{flex:1;min-width:min(100%,325px);gap:6px;flex-wrap:nowrap}.airkey i{height:7px;flex:1;background:linear-gradient(90deg,#c5ffff,#2186c8)}.airkey i+i,.airkey i:last-of-type{background:linear-gradient(90deg,#2186c8,#613f9e)}
+#wakePanel{padding:12px 0;border-block:1px solid #333;margin:12px 0}
+#wakePanel label{display:flex;align-items:center;gap:6px;margin:6px 0;flex-wrap:wrap}
+#wakePanel input{accent-color:#82e3ce;width:auto;padding:0;min-height:28px}
+#wakePanel input[type=checkbox]{width:18px}#wakePanel select,#wakePanel button{font-size:14px}
+.isogold{color:#ffd063}.isopink{color:#ff809e}.wakeLayout{display:grid;grid-template-columns:minmax(0,1fr) 274px;align-items:center;gap:22px;margin:14px 0}
+#wakeCanvas{height:auto;width:100%;margin:auto;cursor:crosshair;touch-action:pan-y}
+#wakePanel .wakeSettings input{width:100%}#wakePanel .scale{margin:8px 0}#wakePanel i{background:linear-gradient(90deg,#1341ae,#1ab6ff,#0c182b)}#wakePanel i:last-of-type{background:linear-gradient(90deg,#0c182b,#ff7148,#ffd35c)}
+#wakePanel small{display:block}#wakePoint{color:#8eead9}
+@media(max-width:1100px){.wakeLayout{grid-template-columns:100%}}
+</style>
+<body class="nzd"><header><b><em>≋</em> Fluxo <em>3D</em></b><a href="index.html">Túnel 2D</a></header>
+<main><section><div class="bar"><h1>Túnel de vento 3D</h1><nav><button id="front">Frontal</button><button id="side">Lateral</button><button id="rear">Traseira</button><button id="above">Superior</button><button id="quarter">Esteira</button><button id="home">Recentrar</button></nav></div>
+<div style="margin-top:10px"><div class="bar"><select id="surface" aria-label="Mapa de superfície"><option value="pressure">Pressão</option><option value="shear">Atrito superficial</option><option value="drag">Arrasto local</option><option value="plain">Carroceria neutra</option></select><select id="contrast" aria-label="Escala de pressão"><option value="96">Pressão · contraste alto</option><option value="100">Pressão · escala completa</option><option value="75">Pressão · realçar detalhes</option></select><button id="focus">Isolar superfície</button></div></div><figure><canvas id="scene" aria-label="Modelo tridimensional giratório"></canvas><em id="windDir">VENTO +X</em><small>Arraste para girar · Role para ampliar · Clique para medir</small></figure>
+<div id="wakePanel" hidden>
+<div class="bar"><h2>Esteira traseira</h2><button id="exitWake">Voltar ao conjunto</button></div>
+<p id="wakeWait">Inicie a simulação para gerar a esteira. O primeiro campo aparece no passo 20.</p>
+<div id="wakeContent" hidden>
+<div class="bar">
+<label><input type="checkbox" checked id="showQ"> <span class="isogold">Rotação dominante</span></label>
+<label><input type="checkbox" checked id="showBack"> <span class="isopink">Retorno em −X</span></label>
+<label for="qLevel"><output id="qLabel"></output><input type="range" id="qLevel" min=".02" max="2" step=".02" value="1.10"></label>
+</div>
+<small id="wakeStat"></small>
+<div class="wakeLayout"><div>
+<canvas width="900" height="500" id="wakeCanvas" aria-label="Corte com vorticidade e vetores de velocidade do ar"></canvas>
+<div class="scale"><span>−</span><i></i><span id="wakeScale"></span><i></i><span>+</span></div>
+<small id="wakePoint"></small>
+</div>
+<div class="wakeSettings">
+<select id="wakePlane" aria-label="Plano de análise da esteira"><option value="side">Longitudinal · XZ</option><option value="cross">Transversal · YZ</option></select>
+<label for="station" id="stationText"></label><input type="range" id="station">
+<label for="wakeTime" id="wakeStep"></label><input type="range" id="wakeTime" min="0" max="0" value="0">
+<div class="bar"><button id="wakePlay">Reproduzir cortes</button><button id="latest">Último</button></div>
+<p id="wakeSummary"></p><small>As setas mostram o fluxo no plano. O contorno dourado marca Q* acima do limiar. Pontos rosa indicam retorno. O histórico afeta só o corte.</small>
+</div></div>
+<details><summary>Como procurar desprendimento e vórtices</summary>
+<p>No corte XZ, mova a seção de um lado ao outro da carroceria. A linha tracejada marca a extremidade traseira na malha. Um ponto amarelo indica uma possível separação onde a velocidade junto a faces horizontais contíguas passa de positiva para negativa em X. Se o sinal não mudar, não há marcador. A malha pode ocultar ou criar inversões perto de degraus.</p>
+<p>No corte YZ, aumente a distância atrás do veículo. Procure setas circulares e compare os sentidos da vorticidade, em azul e âmbar. As setas pequenas são ampliadas para facilitar a leitura. Use as medições por célula para quantificar. A área cinza representa o sólido na resolução CFD.</p>
+<p>As superfícies douradas na vista 3D mostram regiões em que a rotação supera a deformação, pelo critério Q. Q* = Q(L/U)², com L igual à dimensão informada e U ao vento de entrada. Um limiar menor revela estruturas mais fracas e ruído. O cálculo usa diferenças centrais com velocidade zero no sólido. Q positivo é um indício, não prova de turbulência. Os cones rosa mostram células de retorno a partir da última face da malha.</p>
+<p>A sequência mostra a evolução do cálculo desde a condição inicial em intervalos de passos, sem interpolação de tempo. Não representa necessariamente desprendimento periódico. Repita o teste em outra resolução e com mais passos antes de interpretar as estruturas.</p></details></div></div>
+<nav id="flowbar">
+<select id="mode" aria-label="Campo de escoamento"><option value="speed">Cortes · velocidade</option><option value="curl">Cortes · vorticidade</option><option value="off">Só superfície</option></select>
+<select id="paths" aria-label="Região das linhas de fluxo"><option value="body">Contorno completo</option><option value="roof">Teto</option><option value="sides">Laterais</option><option value="wake">Esteira traseira</option><option value="volume">Traços no volume</option></select>
+<select id="density" aria-label="Quantidade de traços"><option value="600">Baixa densidade</option><option value="1800" selected>Alta densidade</option><option value="3800">Muito alta</option></select>
+<label><input id="slice" type="checkbox"> Cortes</label>
+<button id="pause" disabled>Pausar traços</button></nav>
+<div id="lineTools" hidden>
+<div class="bar"><div class="airkey"><small id="airLow"></small><i></i><small>0 Pa</small><i></i><small id="airHigh"></small></div>
+<button id="inspectLine">Seguir uma linha</button></div>
+<div class="bar"><label for="linePower">Intensidade das linhas<input type="range" id="linePower" min="25" max="175" value="100"></label><select id="pulseSpeed" aria-label="Ritmo dos pulsos"><option value=".35">Câmera lenta</option><option selected value="1">Ritmo normal</option><option value="1.7">Ritmo rápido</option></select></div>
+<div id="inspectPanel" hidden><div class="bar"><label for="lineNumber"><span id="which">Linha</span><input id="lineNumber" type="range" min="1" value="1"></label><button id="fitLine">Enquadrar linha</button><button id="minAir">Menor pressão</button><output id="reading"></output></div>
+<canvas id="plot" width="1200" height="100" aria-label="Pressão do ar ao longo da linha"></canvas>
+<input type="range" id="probeDistance" min="0" max="1000" value="500" aria-label="Posição na trajetória"><small id="plotInfo"></small></div></div>
+<div id="sections" class="bar">
+<select id="sectionMode" aria-label="Cobertura do corte"><option value="all">Largura inteira</option><option value="one">Seção lateral móvel</option><option value="top">Seção horizontal</option></select>
+<div id="sliderBox" hidden><input type="range" id="sectionPos" aria-label="Posição da seção" min="0" max="100" value="50"><output id="offset"></output></div>
+<small id="spanInfo"></small></div>
+<div id="flowkey"><div class="scale"><span id="metric">Velocidade · 0</span><i></i><span id="limit"></span></div><em id="traceCount"></em> <small id="note"></small></div>
+<div class="scale" id="pressureKey"><span id="low"></span><i style="background:linear-gradient(90deg,#264bdb,#41c9f5,#e0e9e9)"></i>0 Pa<i style="background:linear-gradient(90deg,#22d395,#ffca19,#ff1006)"></i><span id="high"></span></div>
+<div class="scale" id="shearKey" hidden><span>0 Pa</span><i></i><span id="shearMax"></span></div><small id="range"></small><br><em id="probe"></em>
+<footer><div>Arrasto · +X<strong id="drag">—</strong></div><div>Sustentação · +Z<strong id="lift">—</strong></div><div>Cd<strong id="cd">—</strong></div><div>Cl<strong id="cl">—</strong></div></footer>
+<div class="bar"><em id="status" role="status">Preparando visualização</em><button id="csv" disabled>Exportar CSV</button></div>
+<progress id="progress" value="0"></progress>
+<p id="info"></p><div id="err" role="alert"></div>
+<details open><summary>Como interpretar os resultados</summary>
+<p>Nas linhas, a pressão relativa é interpolada no ar antes do ajuste visual. Os pulsos mostram a direção. A curva segue as amostras na ordem do percurso. O marcador amarelo fica visível mesmo atrás da carroceria. Arraste sobre o gráfico para escolher o ponto ou use o controle abaixo da curva. A linha horizontal corresponde a 0 Pa. A intensidade dos traços também varia com a profundidade e os pulsos. Para medir, consulte a leitura em Pa. Os dados das linhas são do último campo instantâneo. As linhas de contorno são integradas nos dois sentidos no campo CFD e aproximadas visualmente da geometria original perto da parede. Use Malha CFD para ver as trajetórias sem ajuste. Laranja indica velocidade em X negativa. Isso sugere recirculação, sem localizar com precisão o desprendimento. O veículo fica em fluxo livre, sem solo ou rodas giratórias. Os traços seguem o último campo 3D disponível, em tempo visual. A largura inteira reúne uma seção por camada da malha no eixo Y. Use a seção móvel para separar camadas sobrepostas. A seção horizontal percorre a altura Z. A vorticidade mede a rotação local, inclusive em escoamentos laminares. Não mede intensidade de turbulência. Ao terminar o cálculo, os traços continuam no campo final, sem novos passos físicos.</p><p>A pressão usa uma escala simétrica centrada em zero. Contraste alto e Realçar detalhes saturam os extremos no percentil 96 ou 75 do módulo da pressão das faces CFD. A escala completa mostra o máximo absoluto. A leitura por clique e o CSV preservam os valores calculados.</p><p>O mapa original interpola as medições das faces CFD na geometria importada. Detalhes menores que uma célula e paredes próximas podem misturar valores. Cinza escuro indica ausência de amostras. A opção Malha CFD mostra os dados sem interpolação.</p><p>Arrasto local estima a força por área em X pela pressão relativa e pelo atrito tangencial. Vermelho contribui em +X e azul em −X. A força total em N usa a troca de momento e pode diferir da integral deste mapa. As vistas preservam as linhas. Use Isolar superfície para ocultá-las.</p><p>O atrito superficial estima a magnitude da tensão de cisalhamento em cada face pela velocidade tangencial do fluido a meia célula da parede, com condição de não deslizamento. A escala se ajusta ao máximo do mapa. A malha em degraus pode criar picos artificiais, sobretudo nas quinas. Compare resoluções. O resultado final usa a média dos últimos 100 passos.</p><p>Ensaio exploratório em baixo Reynolds. A malha em degraus altera contornos e pode fechar fendas. Compare com o original e repita em outra resolução. O fim da execução não garante convergência. Não use para dimensionamento.</p>
+<p>Boltzmann em rede D3Q19, colisão BGK, reflexão nas paredes do objeto, entrada uniforme, saída extrapolada e laterais periódicas. Forças por troca de momento. Pressão relativa à densidade de referência, amostrada na célula de fluido vizinha. </p>
+<p>Re usa a maior dimensão original. A velocidade e o comprimento convertem os resultados para unidades físicas com densidade de 1,225 kg/m³ e viscosidade ajustada para manter o Re escolhido. Não representa ar atmosférico em alto Reynolds. Cd e Cl usam a mesma área de referência. Ao final, forças e pressão são médias dos últimos 100 passos.</p></details>
+</section><aside><h2>Configurar ensaio</h2>
+<label for="model">Modelo</label><select id="model"><option>Asa simétrica</option><option>Esfera</option><option>Cubo</option><option>Fastback GT · 4,6 m</option></select>
+<input type="file" hidden id="file" accept=".obj,.stl"><button id="upload">↑ Importar STL ou OBJ</button>
+<small id="filename">Blender · Z para cima, frente em −X. Exporte uma malha fechada, até 200 mil triângulos e 30 MB.</small>
+<small id="carinfo" hidden></small><label for="display">Visualização</label><select id="display"><option>Modelo original com mapa</option><option>Malha CFD</option></select>
+<div class="pair"><div><label for="angle">Ataque (°)</label><input type="number" id="angle" value="8" min="-90" max="90"></div><div><label for="yaw">Giro Z (°)</label><input type="number" id="yaw" value="0" min="-180" max="180"></div>
+<div><label for="length">Dimensão (m)</label><input type="number" id="length" min=".001" max="100" step="any" value="1"></div><div><label for="speed">Vento (m/s)</label><input type="number" id="speed" min=".01" max="80" step="any" value="10"></div></div>
+<label for="area">Área de referência (m²)</label><input id="area" type="number" min=".00000001" step="any" placeholder="Automática · frontal">
+<div class="pair"><div><label for="re">Reynolds</label><select id="re"><option>20</option><option selected>40</option><option>80</option></select></div><div><label for="steps">Passos</label><select id="steps"><option>600</option><option selected>1200</option><option>2400</option><option>4800</option></select></div></div>
+<label for="grid">Resolução · células por dimensão</label><select id="grid"><option value="10">10 · Prévia</option><option selected value="16">16 · Normal</option><option value="24">24 · Fina</option><option value="32">32 · Muito fina</option></select>
+<button class="nzd-action" id="run">▶ Simular</button><button id="stop" disabled>Interromper</button>
+<p>Informe a maior dimensão antes da rotação, em metros. Para asas, use a área em planta como referência. A malha fina pode levar vários minutos.</p></aside></main>
+<script src="bundle.js"></script></body></html>
+
+
+
+
+
+
+

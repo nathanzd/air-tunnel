@@ -1,24 +1,28 @@
 import * as T from 'three'
 // Road axes: nose toward -X, axle along Y, up +Z. Distances in mesh cells.
-export function roadGeometry(geo,D,solid,config){
+export function roadGeometry(geo,D,solid,config,block=null){
  config.clearance??=0
- const W=5*D,B=3*D,P=W*B
+ const W=block?.shape[0]??5*D,B=block?.shape[1]??3*D,P=W*B
+ const [ox,oy,oz]=block?block.origin.map(a=>a*2):[0,0,0]
+ const X=2*D-ox,Y=1.5*D-oy,Z=1.5*D-oz
  geo.computeBoundingBox()
  const bounds=geo.boundingBox
- const floor=Math.round(B/2+(bounds.min.z-config.clearance)*D)
- if(floor<2)throw Error("Distância grande demais. Reduza a distância ao piso.")
- geo.translate(0,0,(floor-B/2)/D+config.clearance-bounds.min.z)
+ // Compare against an independent uniform run, before snapping the floor to this grid.
+ const uniformCells=60*D*D*(6*D-Math.round(3*D+2*D*(bounds.min.z-config.clearance)))
+ const floor=block?0:Math.round(B/2+(bounds.min.z-config.clearance)*D)
+ if(!block&&floor<2)throw Error("Distância grande demais. Reduza a distância ao piso.")
+ if(!block)geo.translate(0,0,(floor-B/2)/D+config.clearance-bounds.min.z)
  const wheel=new Uint8Array(solid.length)
  const {axles,radius,track,width,spin}=config
  const r=radius*D,centers=[]
- for(const x of axles)for(const sign of [-1,1])centers.push({x:2*D+x*D,y:B/2+sign*track*D/2,z:floor+r+config.clearance*D})
+ for(const x of axles)for(const sign of [-1,1])centers.push({x:X+x*D,y:Y+sign*track*D/2,z:floor+r+config.clearance*D})
  // Ray/triangle intersections along z; center sampling prevents the conservative
  // triangle shell from filling the underbody gap. Use closed meshes only.
  const columns=new Map(),pos=geo.attributes.position
  for(let i=0;i<pos.count;i+=3){
- const ax=pos.getX(i)*D+2*D,ay=pos.getY(i)*D+B/2
- const bx=pos.getX(i+1)*D+2*D,by=pos.getY(i+1)*D+B/2
- const cx=pos.getX(i+2)*D+2*D,cy=pos.getY(i+2)*D+B/2
+ const ax=pos.getX(i)*D+X,ay=pos.getY(i)*D+Y
+ const bx=pos.getX(i+1)*D+X,by=pos.getY(i+1)*D+Y
+ const cx=pos.getX(i+2)*D+X,cy=pos.getY(i+2)*D+Y
  const det=(bx-ax)*(cy-ay)-(by-ay)*(cx-ax)
  if(Math.abs(det)<1e-11)continue
  for(let x=Math.floor(Math.min(ax,bx,cx));x<=Math.max(ax,bx,cx);x++)
@@ -26,7 +30,7 @@ export function roadGeometry(geo,D,solid,config){
  const dx=x+.500003-ax,dy=y+.500007-ay
  const u=(dx*(cy-ay)-dy*(cx-ax))/det,v=((bx-ax)*dy-(by-ay)*dx)/det
  if(u<0||v<0||u+v>1)continue
- const z=(pos.getZ(i)*(1-u-v)+pos.getZ(i+1)*u+pos.getZ(i+2)*v)*D+B/2
+ const z=(pos.getZ(i)*(1-u-v)+pos.getZ(i+1)*u+pos.getZ(i+2)*v)*D+Z
  const key=x+W*y
  if(!columns.has(key))columns.set(key,[])
  columns.get(key).push(z)
@@ -54,8 +58,8 @@ export function roadGeometry(geo,D,solid,config){
  }
  }
  let gap=0
- while(gap<D&&!solid[2*D+W*(B/2)+(floor+gap)*P])gap++
- return {floor,wheel,r,centers,spin,ratio:config.ratio,gap}
+ while(gap<Math.min(D,solid.length/P-floor)&&!solid[X+W*Y+(floor+gap)*P])gap++
+ return {floor,wheel,r,centers,spin,ratio:config.ratio,gap,uniformCells}
 }
 export function roadScene(scene,grid){
  const rig=new T.Group(),wheels=new T.Group()

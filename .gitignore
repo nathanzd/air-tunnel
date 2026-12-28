@@ -16,3 +16,6 @@
 !/Tunel/qa/road.js
 !/Tunel/qa/roadtest.mjs
 !/Tunel/qa/importlimits.mjs
+!/Tunel/qa/refinement.js
+!/Tunel/qa/refinetest.mjs
+!/Tunel/qa/sample.js

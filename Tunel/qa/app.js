@@ -1,3 +1,4 @@
+import {refineGeometry,surfaceFaces,drawMesh} from './refinement.js'
 import {roadGeometry,roadScene} from './road.js'
 import {wakeView} from './wake.js'
 import {fastback} from './car.js'
@@ -71,13 +72,15 @@ let shapes=[wing(),new T.SphereGeometry(.5,48,32).toNonIndexed().attributes.posi
 let probe=-1;let worker,D,solid,faces,normals,shear,colors,A,q,cell,total,records=[],last,valid=false
 const axes=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]]
 const groundScene=roadScene(scene,grid)
-let road=null,wallCells=[],roadSetup=null,cacheKey='',fileVersion=0
+let patch=null,meshReason='',areaCells=0,road=null,wallCells=[],roadSetup=null,cacheKey='',fileVersion=0
 function settings(){
  const car=val('model')===3,user=val('model')===4,on=$('ground').value!=='free'
  const tires=on&&(car||user)&&$('wheels').value!=='none'
  $('groundOptions').hidden=!on;$('axleOptions').hidden=!car&&!user
  $('wheelSpecs').hidden=!user||!tires
  $('extra').disabled=!on
+ $('adaptive').disabled=!on||val('grid')>32
+ $('meshSwitch').hidden=$('adaptive').disabled
  if(!on&&val('grid')===48)$('grid').value=32
  for(let id of ['angle','yaw']){$(id).disabled=tires;if(tires)$(id).value=0}
  $('roadInfo').textContent=''
@@ -97,15 +100,28 @@ function settings(){
 }
 function roadReadout(){
  if(!road)return
+ const resolved=patch?.road||road
  const speed=val('speed'),rpm=road.spin?speed*30/(Math.PI*roadSetup.radius*val('length')):0
- const units=roadSetup.tires?' · '+fmt(rpm)+' rpm · diâmetro de '+fmt(road.r*2)+' células':''
- $('roadInfo').textContent='Piso a '+fmt(speed*road.ratio)+' m/s'+units+'. '+(road.gap<3?'Folga central de '+road.gap+(road.gap===1?' célula. ':' células. ')+(road.gap===0?'A passagem está fechada no centro da malha.':D<48?'Para avaliar o assoalho, compare com a malha 48.':'O fluxo sob o modelo ainda está pouco resolvido.'):'')+(road.spin!==!!road.ratio&&roadSetup.tires?' Ensaio com escorregamento.':'')
+ const units=roadSetup.tires?' · '+fmt(rpm)+' rpm · diâmetro de '+fmt(resolved.r*2)+' células':''
+ $('roadInfo').textContent='Piso a '+fmt(speed*road.ratio)+' m/s'+units+'. '+(resolved.gap<3?'Folga central de '+resolved.gap+(resolved.gap===1?' célula. ':' células. ')+(resolved.gap===0?'A passagem está fechada no centro da malha.':(patch?.D||D)<48?'Use ao menos a base 24 com refinamento para avaliar o assoalho.':'O fluxo sob o modelo ainda está pouco resolvido.'):'')+(road.spin!==!!road.ratio&&roadSetup.tires?' Ensaio com escorregamento.':'')
+}
+function meshPreview(){
+ if(!patch)return
+ const tires=patch.road.centers.length>0
+ $('cutTires').hidden=!tires
+ const center=!tires||$('cutCenter').getAttribute('aria-pressed')==='true'
+ $('meshCaption').textContent=(center?'Corte no centro do modelo. ':'Corte pelas rodas · pneus em âmbar. ')+'A borda verde delimita o bloco fino, incluindo a transição.'
+ drawMesh($('meshCanvas'),patch,center)
+}
+for(const key of ['cutCenter','cutTires'])$(key).onclick=()=>{
+ for(const id of ['cutCenter','cutTires'])$(id).setAttribute('aria-pressed',id===key?'true':'false')
+ meshPreview()
 }
 function voxelize(){
  roadSetup=settings()
  D=val('grid')
  const W=5*D,B=3*D,N=W*B*B,center=[2*D,B/2,B/2],stride=[1,W,W*B]
- const nextKey=JSON.stringify([val('model'),fileVersion,D,val('angle'),val('yaw'),roadSetup])
+ const nextKey=JSON.stringify([val('model'),fileVersion,D,val('angle'),val('yaw'),roadSetup,$('adaptive').checked])
  if(cacheKey!==nextKey){
  cacheKey='';groundScene.reset();road=null
  solid=new Uint8Array(N)
@@ -139,33 +155,34 @@ function voxelize(){
  }
  for(let i=0;i<N;i++)solid[i]=+(solid[i]!==2)
  }
- wallCells=[];let points=[],front=new Set();faces=[];normals=[];nx=[]
- for(let i=0;i<N;i++)if(solid[i]){
- front.add(i/W|0)
- let p=[i%W,(i/W|0)%B,i/(W*B)|0]
- for(let dir=0;dir<6;dir++){
- let axis=dir>>1,sign=dir%2?-1:1,j=i+stride[axis]*sign
- if(solid[j]||(road&&j<road.floor*W*B))continue
- wallCells.push(i);faces.push(j);normals.push(axis);nx.push(axis===0?sign:0)
- for(let corner of [0,1,3,0,3,2])for(let k=0;k<3;k++){
- let offset=k===axis?(sign+1)/2:k===(axis+1)%3?corner&1:corner>>1
- points.push((p[k]+offset-center[k])/D)
+ patch=null;meshReason=''
+ if(road&&$('adaptive').checked){
+ const plan=refineGeometry(geo,D,road,roadSetup)
+ if(plan.reason)meshReason=plan.reason
+ else patch=plan
  }
- }
- }
- if(!front.size)throw Error('Modelo sem superfície. Verifique o arquivo.')
+ const d=patch?.D||D
+ const surf=surfaceFaces(patch?.solid||solid,patch?.shape||[W,B,B],patch?center.map((x,k)=>2*(x-patch.origin[k])):center,d,patch?0:road?.floor||0)
+ ;({faces,normals,nx,wallCells,area:areaCells}=surf)
  model.geometry.dispose();model.geometry=new T.BufferGeometry()
- model.geometry.setAttribute('position',new T.Float32BufferAttribute(points,3))
- colors=new T.Float32BufferAttribute(new Float32Array(points.length),3)
+ model.geometry.setAttribute('position',new T.BufferAttribute(surf.points,3))
+ colors=new T.BufferAttribute(new Float32Array(surf.points.length),3)
  model.geometry.setAttribute('color',colors);model.geometry.computeVertexNormals()
- mapped.build(model.geometry.attributes.position,D)
+ mapped.build(model.geometry.attributes.position,d)
  cacheKey=nextKey
  }
- const frontArea=new Set()
- for(let i=0;i<N;i++)if(solid[i])frontArea.add(i/W|0)
+ const count=N-(road?road.floor*W*B:0),extra=patch?.solid.length||0
+ const d=patch?.D||D
+ const fmtCount=x=>x.toLocaleString('pt-BR')
+ $('meshPreview').hidden=!patch
+ if(patch){
+ const saved=100*(1-(count+extra)/road.uniformCells)
+ $('meshSummary').textContent='Base '+D+' → '+d+' no veículo · Δx local '+fmt(val('length')/d*1000)+' mm. '+fmtCount(extra)+' células no bloco. '+Math.round(saved)+'% menos células alocadas que na malha '+d+' uniforme.'
+ meshPreview()
+ }else $('meshSummary').textContent=!road?'Disponível com piso fixo ou móvel.':meshReason||(D>32?'Malha uniforme. Use base até 32 para refinar.':'Malha uniforme. Ative o refinamento para reduzir o espaçamento local.')
  roadReadout()
- cell=val('length')/D;A=val('area')||frontArea.size*cell*cell;q=.5*1.225*val('speed')**2
- $('info').textContent=(N-(road?road.floor*W*B:0)).toLocaleString('pt-BR')+' células · Δx '+fmt(cell)+' m · Área ref. '+fmt(A)+' m² · Bloqueio '+fmt(100*frontArea.size/(B*(B-(road?.floor||0))))+'%'
+ cell=val('length')/d;A=val('area')||areaCells*cell*cell;q=.5*1.225*val('speed')**2
+ $('info').textContent=fmtCount(count+extra)+' células alocadas · Δx na superfície '+fmt(cell)+' m · Área ref. '+fmt(A)+' m² · Bloqueio '+fmt(100*areaCells/(B*(B-(road?.floor||0))*(d/D)**2))+'%'
  $('low').textContent='Pressão · ≤ −'+fmt(2*q)+' Pa';$('high').textContent='≥ +'+fmt(2*q)+' Pa'
  colorize();show()
 }
@@ -278,9 +295,9 @@ $('run').onclick=()=>{
  worker=new Worker(url);URL.revokeObjectURL(url)
  $('run').disabled=true;$('stop').disabled=false;$('status').textContent='Iniciando cálculo'
  worker.onerror=e=>{finish('Falha no cálculo');$('err').textContent=e.message||'Reduza a resolução e tente novamente.'}
- worker.onmessage=({data:{t,history,cp,error,flow,air,tangential,shear:cf}})=>{
+ worker.onmessage=({data:{t,history,cp,error,flow,air,fineFlow,fineAir,tangential,shear:cf}})=>{
  if(error){finish(error);return}
- if(flow){arrows.visible=false;wake.record(t,flow,D,solid,model.geometry,road);stream.update(flow,air,D,solid,groundScene.staticMesh()||original.geometry,model.geometry,road)}
+ if(flow){arrows.visible=false;wake.record(t,flow,D,solid,model.geometry,road);stream.update(flow,air,D,solid,groundScene.staticMesh()||original.geometry,model.geometry,road,patch?{...patch,field:fineFlow,pressure:fineAir}:null)}
  let factor=1.225*(val('speed')/.06)**2*cell**2/history.length
  let drag=0,lift=0
  for(let [x,z] of history){drag+=x*factor;lift+=z*factor}
@@ -291,11 +308,11 @@ $('run').onclick=()=>{
  $('progress').value=t;$('status').textContent='Calculando · '+t+' / '+total
  if(t===total)finish('Concluído · '+total+' passos')
  }
- worker.postMessage({D,solid,faces,normals,road,wallCells,Re:val('re'),total})
+ worker.postMessage({D,solid,faces,normals,road,wallCells,patch,Re:val('re'),total})
 }
 $('csv').onclick=()=>{
- let lines=['passo,arrasto_N,sustentacao_N,Cd,Cl,Re,vento_ms,dimensao_m,area_m2,ataque_deg,giro_deg,resolucao,piso,vel_piso_ms,rodas,rpm,distancia_piso_m']
- for(let row of records)lines.push([...row,val('re'),val('speed'),val('length'),A,val('angle'),val('yaw'),D,$('ground').value,(road?.ratio||0)*val('speed'),roadSetup?.tires?$('wheels').value:'none',road?.spin?30*val('speed')/(Math.PI*roadSetup.radius*val('length')):0,road?val('clearance'):''].join(','))
+ let lines=['passo,arrasto_N,sustentacao_N,Cd,Cl,Re,vento_ms,dimensao_m,area_m2,ataque_deg,giro_deg,resolucao,piso,vel_piso_ms,rodas,rpm,distancia_piso_m,resolucao_local,dx_local_m']
+ for(let row of records)lines.push([...row,val('re'),val('speed'),val('length'),A,val('angle'),val('yaw'),D,$('ground').value,(road?.ratio||0)*val('speed'),roadSetup?.tires?$('wheels').value:'none',road?.spin?30*val('speed')/(Math.PI*roadSetup.radius*val('length')):0,road?val('clearance'):'',patch?.D||D,cell].join(','))
  lines.push('','x_m,y_m,z_m,pressao_relativa_Pa,Cp,cisalhamento_Pa,Cf,arrasto_local_N_m2')
  let p=model.geometry.attributes.position
  for(let i=0;i<faces.length;i++)lines.push([...['getX','getY','getZ'].map(k=>(p[k](6*i)+p[k](6*i+2))*val('length')/2),last[i]*q,last[i],shear[i]*q,shear[i],localDrag[i]*q].join(','))

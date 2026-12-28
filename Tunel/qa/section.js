@@ -1,3 +1,4 @@
+import {sampleFine} from './sample.js'
 import * as T from 'three'
 const $=id=>document.getElementById(id)
 const fmt=n=>n.toLocaleString('pt-BR',{maximumFractionDigits:2})
@@ -15,7 +16,8 @@ export function sectionView(scene){
  return ramp[j].map((a,k)=>Math.round(a+(ramp[j+1][k]-a)*(t-j)))
  })
  let last=null
- function draw(field,pressure,solid,D,road,on){
+ const velocity=new T.Vector3()
+ function draw(field,pressure,solid,D,road,block,on){
  const type=$('renderStyle').value
  const show=on&&type==='section'
  plane.visible=show
@@ -24,8 +26,9 @@ export function sectionView(scene){
  const V=+$('speed').value
  $('fieldEnd').textContent='≥ '+fmt(V*1.35)+' m/s'
  $('fieldMid').textContent=fmt(V*.675)+' m/s'
+ $('localVTK').hidden=!on||!block
  if(!on){last=null;$('vtk').disabled=true;return}
- last={field,pressure,solid,D,road}
+ last={field,pressure,solid,D,road,block}
  $('vtk').disabled=false
  if(!show)return
  const W=D*5,B=D*3,cut=+$('planeY').value/100
@@ -38,6 +41,7 @@ export function sectionView(scene){
  const grid=new Float32Array(rows*W*2)
  for(let k=0;k<rows;k++)for(let i=0;i<W;i++){
  let base=i+W*(y+B*(zero+k)),p=2*(i+k*W)
+ if(block&&sampleFine(block,i+.5,layer+.5,zero+k+.5,velocity)){grid[p]=velocity.x;grid[p+1]=velocity.z;continue}
  for(let s=0;s<2;s++){
  const v=3*(base+s*W),w=s?dy:1-dy
  for(let j=0;j<2;j++)grid[p+j]+=w*field[v+2*j]
@@ -62,6 +66,7 @@ export function sectionView(scene){
  }
  }
  if(road&&z<0){const f=(z+.5)*2;u=f*u+(1-f)*road.ratio;v*=f;speedZ*=f}
+ if(block&&sampleFine(block,x+.5,layer+.5,zero+z+.5,velocity)){u=velocity.x;v=velocity.y;speedZ=velocity.z}
  const color=lut[Math.min(255,Math.round(Math.sqrt(u*u+v*v+speedZ*speedZ)*255/1.35))]
  let p=(i+j*canvas.width)*4
  px[p]=color[0];px[p+1]=color[1];px[p+2]=color[2];px[p+3]=255
@@ -83,13 +88,28 @@ export function sectionView(scene){
  tex.needsUpdate=true
  }
  // Legacy VTK binary STRUCTURED_POINTS with samples at lattice cell centers.
- $('vtk').onclick=()=>{
+ $('vtk').onclick=()=>save(false)
+ $('localVTK').onclick=()=>save(true)
+ function save(local){
  if(!last)return
- const {field,pressure,solid,D,road}=last
- const W=5*D,B=3*D,k=road?.floor||0,start=k*W*B,N=W*B*(B-k)
- const L=+$('length').value,V=+$('speed').value,dx=L/D
+ const {D,road}=last
+ let {field,pressure,solid}=last
+ let W=5*D,B=3*D,k=road?.floor||0,start=k*W*B,H=B-k,N=W*B*H
+ const L=+$('length').value,V=+$('speed').value
+ let dx=L/D,origin=[-2*L+.5*dx,-1.5*L+.5*dx,-1.5*L+(k+.5)*dx]
+ if(local){
+ const b=last.block,[w,h,n]=b.shape
+ W=w-4;B=h-4;H=n-2;N=W*B*H;start=0;dx=L/b.D
+ origin=b.origin.map((a,i)=>((a*2+(i===2?0:2)+.5)*dx)-(i===0?2:1.5)*L)
+ field=new Float32Array(N*3);pressure=new Float32Array(N);solid=new Uint8Array(N)
+ for(let z=0;z<H;z++)for(let y=0;y<B;y++){
+ const src=2+w*(y+2+h*z),dst=W*(y+B*z)
+ field.set(b.field.subarray(3*src,3*(src+W)),3*dst)
+ solid.set(b.solid.subarray(src,src+W),dst);pressure.set(b.pressure.subarray(src,src+W),dst)
+ }
+ }
  const parts=['# vtk DataFile Version 3.0\nFluxo 3D - instantaneous field (SI)\nBINARY\nDATASET STRUCTURED_POINTS\n',
- 'DIMENSIONS '+W+' '+B+' '+(B-k)+'\nORIGIN '+[-2*L+.5*dx,-1.5*L+.5*dx,-1.5*L+(k+.5)*dx].join(' ')+'\nSPACING '+[dx,dx,dx].join(' ')+'\nPOINT_DATA '+N+'\nVECTORS U float\n']
+ 'DIMENSIONS '+W+' '+B+' '+H+'\nORIGIN '+origin.join(' ')+'\nSPACING '+[dx,dx,dx].join(' ')+'\nPOINT_DATA '+N+'\nVECTORS U float\n']
  function floats(arr,from,n,scale){
  const buf=new ArrayBuffer(4*n),v=new DataView(buf)
  for(let i=0;i<n;i++)v.setFloat32(4*i,arr[from+i]*scale,false)
@@ -100,7 +120,7 @@ export function sectionView(scene){
  floats(pressure,start,N,.6125*V*V)
  parts.push('\nSCALARS solid unsigned_char 1\nLOOKUP_TABLE default\n',solid.subarray(start),'\n')
  const a=document.createElement('a')
- a.href=URL.createObjectURL(new Blob(parts,{type:'application/octet-stream'}));a.download='fluxo3d.vtk';a.click()
+ a.href=URL.createObjectURL(new Blob(parts,{type:'application/octet-stream'}));a.download=local?'fluxo3d-local.vtk':'fluxo3d.vtk';a.click()
  setTimeout(()=>URL.revokeObjectURL(a.href),4000)
  }
  return {draw}

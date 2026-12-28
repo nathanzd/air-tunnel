@@ -10,6 +10,14 @@ O Fastback GT inicia com piso móvel e pneus girando. O vento e o piso seguem +X
 
 Em arquivos externos STL/OBJ, use uma malha fechada de até 120 MB e 1 milhão de triângulos. Para rodas giratórias, use o veículo alinhado com a frente em −X e Z para cima. Confira raio, largura, bitola e a distância dos eixos à frente do veículo. As quatro rodas são aproximadas por envelopes cilíndricos idênticos. A geometria CFD é fixa. Os raios do Fastback giram visualmente e os arcos são indicadores. O movimento é mostrado em tempo ilustrativo.
 
+## Refinamento automático
+
+Com piso fixo ou móvel, comece pela base 24 e abra **Ver corte da malha**. Alterne entre **Rodas** e **Centro** para conferir a passagem de ar até o piso. Se o navegador ficar lento, experimente a base 16.
+
+O bloco local envolve o modelo e os pneus e chega ao chão. As células têm metade do lado e o solver avança dois subpassos locais por passo da base. Os dois níveis trocam dados a cada passo. O bloco é ajustado à geometria e permanece fixo durante o cálculo. Acima da base 32 ou se o bloco exceder 220 mil células, o simulador mantém a malha uniforme. A economia indicada compara as células alocadas pelo solver com uma malha uniforme de mesmo espaçamento local. O tempo de execução e a memória total do navegador também dependem da geometria e da visualização.
+
+As forças, os mapas da superfície e o CSV usam a malha fina. As trajetórias e o plano de velocidade usam os dados locais dentro do bloco. Use **VTK local** para examinar a região refinada no ParaView. O VTK do túnel e a visualização da esteira usam médias locais na grade base.
+
 ## Visualização e exportação
 
 A vista de velocidade usa um plano XZ móvel em Y. Ative Vetores para ver a projeção local de U ou escolha linhas 3D por pressão ou velocidade. O botão Exportar VTK salva o campo instantâneo em uma grade estruturada binária para o ParaView. Os pontos são os centros das células. U é a velocidade em m/s, p_relative é a pressão relativa em Pa e solid diferencia ar (0) de sólido (1). O arquivo não é um caso do OpenFOAM.
@@ -31,6 +39,9 @@ npm ci --prefix Tunel/qa
 node build.cjs
 node Tunel/qa/roadtest.mjs 10 100 empty
 node Tunel/qa/roadtest.mjs 16 600 moving
+node Tunel/qa/refinetest.mjs 10 100 empty
+node Tunel/qa/refinetest.mjs 16 600 auto
+node Tunel/qa/refinetest.mjs 32 1200 uniform
 node Tunel/qa/importlimits.mjs
 ```
 

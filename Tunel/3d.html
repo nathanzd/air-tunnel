@@ -38,6 +38,11 @@ strong{display:block;font-size:22px;color:#fafafa;font-weight:500}#err{color:#ff
 #spectrum{background:linear-gradient(90deg,#0d1b4f,#1949ab,#11aad8,#13ccae,#92d863,#ffdd4b,#f96d23,#bc1e2d);height:8px}
 #fieldKey{margin:0 0 12px}
 @media(max-width:560px){#visuals{display:grid;grid-template-columns:100%}#visuals select{width:100%}#planeSettings{grid-template-columns:1fr auto}}
+#meshSwitch{display:flex;align-items:center;gap:9px;margin:10px 0 2px;min-height:44px;color:white}
+#adaptive{width:18px;min-height:18px;accent-color:#82e3ce}
+#meshChoice{display:flex;gap:6px}#meshChoice button{margin:0;font-size:14px}#meshChoice [aria-pressed=true]{color:#82e3ce;border-color:#82e3ce}#meshCanvas{height:auto;margin:8px 0;touch-action:pan-y}
+#meshSummary,#meshCaption{display:block;font-variant-numeric:tabular-nums}
+#meshPreview summary{cursor:pointer;color:#82e3ce;padding:10px 0}
 </style>
 <body class="nzd"><header><b><em>≋</em> Fluxo <em>3D</em></b><a href="index.html">Túnel 2D</a></header>
 <main><section><div class="bar"><h1>Túnel de vento 3D</h1><nav><button id="front">Frontal</button><button id="side">Lateral</button><button id="rear">Traseira</button><button id="above">Superior</button><button id="quarter">Esteira</button><button id="home">Recentrar</button></nav></div>
@@ -94,10 +99,11 @@ strong{display:block;font-size:22px;color:#fafafa;font-weight:500}#err{color:#ff
 <div class="scale" id="pressureKey"><span id="low"></span><i style="background:linear-gradient(90deg,#264bdb,#41c9f5,#e0e9e9)"></i>0 Pa<i style="background:linear-gradient(90deg,#22d395,#ffca19,#ff1006)"></i><span id="high"></span></div>
 <div class="scale" id="shearKey" hidden><span>0 Pa</span><i></i><span id="shearMax"></span></div><small id="range"></small><br><em id="probe"></em>
 <footer><div>Arrasto · +X<strong id="drag">—</strong></div><div>Sustentação · +Z<strong id="lift">—</strong></div><div>Cd<strong id="cd">—</strong></div><div>Cl<strong id="cl">—</strong></div></footer>
-<div class="bar"><em id="status" role="status">Preparando visualização</em><button id="vtk" disabled>Exportar VTK</button><button id="csv" disabled>Exportar CSV</button></div>
+<div class="bar"><em id="status" role="status">Preparando visualização</em><button id="localVTK" hidden>VTK local</button><button id="vtk" disabled>Exportar VTK</button><button id="csv" disabled>Exportar CSV</button></div>
 <progress id="progress" value="0"></progress>
 <p id="info"></p><div id="err" role="alert"></div>
 <details open><summary>Como interpretar os resultados</summary>
+<p>Com piso, o refinamento automático cria um bloco ajustado ao modelo e aos pneus, com metade do espaçamento e dois subpassos por passo da base. O bloco chega ao chão. As forças, mapas de superfície e o CSV usam as faces finas. O plano de velocidade e as trajetórias usam o campo local dentro do bloco. A esteira, os demais cortes e o VTK do túnel usam a grade base com médias locais. O VTK local exclui as camadas de interpolação. O acoplamento é aproximado e pode introduzir erros na transição. Compare resoluções e tempos físicos equivalentes.</p>
 <p>O plano vertical XZ colore a magnitude da velocidade 3D. Mova Y para atravessar a carroceria. As setas são projeções no plano e as linhas seguem o campo tridimensional. Use Linhas por velocidade para retirar o plano e girar a cena. A exportação VTK abre no ParaView com U em m/s, p_relative em Pa e solid (1 no sólido). Os dados correspondem ao último campo instantâneo recebido. No ParaView, filtre solid = 0 antes de interpretar o fluido.</p>
 <p>Nas linhas, a pressão relativa é interpolada no ar antes do ajuste visual. Os pulsos mostram a direção. A curva segue as amostras na ordem do percurso. O marcador amarelo fica visível mesmo atrás da carroceria. Arraste sobre o gráfico para escolher o ponto ou use o controle abaixo da curva. A linha horizontal corresponde a 0 Pa. A intensidade dos traços também varia com a profundidade e os pulsos. Para medir, consulte a leitura em Pa. Os dados das linhas são do último campo instantâneo. As linhas de contorno são integradas nos dois sentidos no campo CFD e aproximadas visualmente da geometria original perto da parede. Use Malha CFD para ver as trajetórias sem ajuste. Laranja indica velocidade em X negativa. Isso sugere recirculação, sem localizar com precisão o desprendimento. Com chão, a roda usa uma parede rotativa de geometria fixa. A velocidade de contato aponta para +X. Os arcos nas rodas indicam a rotação em tempo visual. Não há deformação de pneu ou resolução do movimento das pás da roda. Os traços seguem o último campo 3D disponível, em tempo visual. A largura inteira reúne uma seção por camada da malha no eixo Y. Use a seção móvel para separar camadas sobrepostas. A seção horizontal percorre a altura Z. A vorticidade mede a rotação local, inclusive em escoamentos laminares. Não mede intensidade de turbulência. Ao terminar o cálculo, os traços continuam no campo final, sem novos passos físicos.</p><p>A pressão usa uma escala simétrica centrada em zero. Contraste alto e Realçar detalhes saturam os extremos no percentil 96 ou 75 do módulo da pressão das faces CFD. A escala completa mostra o máximo absoluto. A leitura por clique e o CSV preservam os valores calculados.</p><p>O mapa original interpola as medições das faces CFD na geometria importada. Detalhes menores que uma célula e paredes próximas podem misturar valores. Cinza escuro indica ausência de amostras. A opção Malha CFD mostra os dados sem interpolação.</p><p>Arrasto local estima a força por área em X pela pressão relativa e pelo atrito tangencial. Vermelho contribui em +X e azul em −X. A força total em N usa a troca de momento e pode diferir da integral deste mapa. As vistas preservam as linhas. Use Isolar superfície para ocultá-las.</p><p>O atrito superficial estima a magnitude da tensão de cisalhamento em cada face pela velocidade tangencial do fluido a meia célula da parede, com condição de não deslizamento. A escala se ajusta ao máximo do mapa. A malha em degraus pode criar picos artificiais, sobretudo nas quinas. Compare resoluções. O resultado final usa a média dos últimos 100 passos.</p><p>Ensaio exploratório em baixo Reynolds. A malha em degraus altera contornos e pode fechar fendas. Compare com o original e repita em outra resolução. O fim da execução não garante convergência. Não use para dimensionamento.</p>
 <p>Boltzmann em rede D3Q19, entrada uniforme, saída extrapolada e laterais periódicas. Sem chão, o modelo usa colisão BGK, limites verticais periódicos e uma malha conservadora. Com piso, usa colisão TRT, parede inferior com reflexão a meia célula, topo deslizante e amostragem no centro da célula. Compare piso fixo e móvel com as mesmas rodas e resolução. A reação do piso é excluída das forças do veículo. Forças por troca de momento. Pressão relativa à densidade de referência, amostrada na célula de fluido vizinha. </p>
@@ -128,15 +134,12 @@ strong{display:block;font-size:22px;color:#fafafa;font-weight:500}#err{color:#ff
 </div>
 <label for="area">Área de referência (m²)</label><input id="area" type="number" min=".00000001" step="any" placeholder="Automática · frontal">
 <div class="pair"><div><label for="re">Reynolds</label><select id="re"><option>20</option><option selected>40</option><option>80</option></select></div><div><label for="steps">Passos</label><select id="steps"><option>600</option><option selected>1200</option><option>2400</option><option>4800</option></select></div></div>
-<label for="grid">Resolução · células por dimensão</label><select id="grid"><option value="10">10 · Prévia</option><option selected value="16">16 · Normal</option><option value="24">24 · Fina</option><option value="32">32 · Muito fina</option><option id="extra" value="48">48 · Piso · alta memória</option></select>
+<label for="grid">Malha base · células por dimensão</label><select id="grid"><option value="10">10 · Prévia</option><option selected value="16">16 · Normal</option><option value="24">24 · Fina</option><option value="32">32 · Muito fina</option><option id="extra" value="48">48 · Piso · alta memória</option></select>
+<label id="meshSwitch"><input type="checkbox" id="adaptive" checked> Refinamento automático</label>
+<small id="meshSummary"></small>
+<details id="meshPreview" hidden><summary>Ver corte da malha</summary>
+<div id="meshChoice"><button id="cutTires" aria-pressed="true">Rodas</button><button id="cutCenter" aria-pressed="false">Centro</button></div><canvas id="meshCanvas" width="800" height="390" aria-label="Malha em corte longitudinal"></canvas>
+<small id="meshCaption"></small></details>
 <button class="nzd-action" id="run">▶ Simular</button><button id="stop" disabled>Interromper</button>
 <p>Informe a maior dimensão antes da rotação, em metros. Para asas, use a área em planta como referência. A malha 48 exige bastante memória e pode levar vários minutos.</p></aside></main>
 <script src="bundle.js"></script></body></html>
-
-
-
-
-
-
-
-

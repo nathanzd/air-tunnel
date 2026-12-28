@@ -43,6 +43,11 @@ strong{display:block;font-size:22px;color:#fafafa;font-weight:500}#err{color:#ff
 #meshChoice{display:flex;gap:6px}#meshChoice button{margin:0;font-size:14px}#meshChoice [aria-pressed=true]{color:#82e3ce;border-color:#82e3ce}#meshCanvas{height:auto;margin:8px 0;touch-action:pan-y}
 #meshSummary,#meshCaption{display:block;font-variant-numeric:tabular-nums}
 #meshPreview summary{cursor:pointer;color:#82e3ce;padding:10px 0}
+#upload{display:flex;position:relative;align-items:center;justify-content:center;margin:10px 0 4px;border:1px solid #484848;border-radius:6px;min-height:44px;background:#151515;color:#fafafa;font:inherit;overflow:hidden}
+#upload:hover,#upload:focus-within{border-color:#fafafa}#upload:focus-within{outline:2px solid #82e3ce;outline-offset:2px}
+#file{position:absolute;inset:0;margin:0;padding:0;width:100%;height:100%;opacity:0;cursor:pointer}
+#dropHint{display:block;margin-bottom:5px}#importError{color:#ffc68a;overflow-wrap:anywhere;font-size:14px}
+.dropping figure,.dropping #upload{outline:2px dashed #82e3ce;outline-offset:2px}
 </style>
 <body class="nzd"><header><b><em>≋</em> Fluxo <em>3D</em></b><a href="index.html">Túnel 2D</a></header>
 <main><section><div class="bar"><h1>Túnel de vento 3D</h1><nav><button id="front">Frontal</button><button id="side">Lateral</button><button id="rear">Traseira</button><button id="above">Superior</button><button id="quarter">Esteira</button><button id="home">Recentrar</button></nav></div>
@@ -110,7 +115,9 @@ strong{display:block;font-size:22px;color:#fafafa;font-weight:500}#err{color:#ff
 <p>Re usa a maior dimensão original. A velocidade e o comprimento convertem os resultados para unidades físicas com densidade de 1,225 kg/m³ e viscosidade ajustada para manter o Re escolhido. Não representa ar atmosférico em alto Reynolds. Cd e Cl usam a mesma área de referência. Ao final, forças e pressão são médias dos últimos 100 passos.</p></details>
 </section><aside><h2>Configurar ensaio</h2>
 <label for="model">Modelo</label><select id="model"><option>Asa simétrica</option><option>Esfera</option><option>Cubo</option><option>Fastback GT · 4,6 m</option></select>
-<input type="file" hidden id="file" accept=".obj,.stl"><button id="upload">↑ Importar STL ou OBJ</button>
+<label id="upload"><span id="uploadText" aria-live="polite">↑ Importar STL ou OBJ</span><input type="file" id="file" accept=".obj,.stl,model/stl" aria-describedby="dropHint importError"></label>
+<small id="dropHint">Ou arraste o arquivo para a página.</small>
+<div id="importError" role="alert"></div>
 <small id="filename">Blender · Z para cima, frente em −X. Exporte uma malha fechada, até 1 milhão de triângulos e 120 MB.</small>
 <small id="carinfo" hidden></small><label for="display">Visualização</label><select id="display"><option>Modelo original com mapa</option><option>Malha CFD</option></select>
 <div class="pair"><div><label for="angle">Ataque (°)</label><input type="number" id="angle" value="8" min="-90" max="90"></div><div><label for="yaw">Giro Z (°)</label><input type="number" id="yaw" value="0" min="-180" max="180"></div>
@@ -142,4 +149,4 @@ strong{display:block;font-size:22px;color:#fafafa;font-weight:500}#err{color:#ff
 <small id="meshCaption"></small></details>
 <button class="nzd-action" id="run">▶ Simular</button><button id="stop" disabled>Interromper</button>
 <p>Informe a maior dimensão antes da rotação, em metros. Para asas, use a área em planta como referência. A malha 48 exige bastante memória e pode levar vários minutos.</p></aside></main>
-<script src="bundle.js"></script></body></html>
+<script src="bundle.js?v=stl2"></script></body></html>

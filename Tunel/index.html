@@ -12,6 +12,11 @@ i{background:linear-gradient(90deg,#060d1c,#133463,#008caa,#70f3cd,#ffcf68);heig
 footer{margin:25px 0;border-block:1px solid #303030;padding:18px 0;flex-wrap:wrap}strong{display:block;color:white;font-size:21px;font-weight:500;font-variant-numeric:tabular-nums}
 summary{cursor:pointer;padding:10px 0}#error{color:#ffbf88;overflow-wrap:anywhere}#name{overflow-wrap:anywhere}aside button{margin-top:10px}
 @media(max-width:850px){main{grid-template-columns:100%;margin:16px auto;gap:15px}aside{border:0;padding:0}h1{font-size:23px}header b{font-size:19px}.row{flex-wrap:wrap}figure span{font-size:14px}footer{gap:14px}strong{font-size:17px}}
+#upload{display:flex;position:relative;align-items:center;justify-content:center;margin:10px 0 4px;border:1px solid #484848;border-radius:6px;min-height:44px;background:#151515;color:#fafafa;font:inherit;overflow:hidden}
+#upload:hover,#upload:focus-within{border-color:#fafafa}#upload:focus-within{outline:2px solid #82e3ce;outline-offset:2px}
+#file{position:absolute;inset:0;margin:0;padding:0;width:100%;height:100%;opacity:0;cursor:pointer}
+#dropHint{display:block;margin-bottom:5px}#importError{color:#ffc68a;overflow-wrap:anywhere;font-size:14px}
+.dropping figure,.dropping #upload{outline:2px dashed #82e3ce;outline-offset:2px}
 </style>
 <body class="nzd"><header><b><svg width="37" height="31" fill="none" stroke="#81ecd3" stroke-width="3" viewBox="0 0 37 31"><path d="M0 9H17Q23 9 27 3H37M0 16H37M0 23H17Q23 23 27 29H37"/></svg>Fluxo</b><a style="color:#82e3ce" href="3d.html">CFD 3D ↗</a><em id="state" role="status"></em></header>
 <main><section><div class="row"><h1>Túnel de vento <em>2D</em></h1><div><button id="reset" aria-label="Reiniciar cálculo">↺ Reiniciar</button> <button class="nzd-action" id="play"></button></div></div>
@@ -21,7 +26,10 @@ summary{cursor:pointer;padding:10px 0}#error{color:#ffbf88;overflow-wrap:anywher
 <details open><summary>Como interpretar o ensaio</summary><p>As cores mostram a velocidade local. Os traços acompanham o ar. Compare modelos na mesma escala relativa e no mesmo número de iterações. O bloqueio indica a altura ocupada pelo perfil no túnel.</p>
 <p>Simulação qualitativa por Boltzmann em rede (D2Q9, 240 × 120). O vento em m/s define a escala das velocidades. A viscosidade numérica é fixa e o padrão normalizado independe dessa escala. Limites superior e inferior periódicos. O modelo é ajustado ao domínio pela maior dimensão original. Detalhes finos podem desaparecer. Sem previsão de forças ou validação de engenharia.</p></details>
 </section><aside><h2>Modelo</h2><label for="shape">Geometria</label><select id="shape"><option>Perfil aerodinâmico</option><option>Cilindro</option><option>Bloco</option><option>Carro</option></select>
-<button id="upload">↑ Importar STL ou OBJ</button><input hidden id="file" type="file" accept=".stl,.obj"><small id="name">Projeção lateral · eixo Z para cima</small><div id="error" role="alert"></div>
+<label id="upload"><span id="uploadText" aria-live="polite">↑ Importar STL ou OBJ</span><input type="file" id="file" accept=".obj,.stl,model/stl" aria-describedby="dropHint importError"></label>
+<small id="dropHint">Ou arraste o arquivo para a página.</small>
+<div id="importError" role="alert"></div>
+<small id="name">Projeção lateral · eixo Z para cima</small><div id="error" role="alert"></div>
 <label for="yaw">Giro em Z <output id="yo"></output></label><input type="range" id="yaw" min="-180" max="180" step="5" value="0" disabled>
 <label for="angle">Ângulo de ataque <output id="ao"></output></label><input type="range" id="angle" min="-90" max="90" value="8">
 <label for="size">Tamanho relativo <output id="so"></output></label><input type="range" id="size" min="15" max="60" value="45">
@@ -29,6 +37,7 @@ summary{cursor:pointer;padding:10px 0}#error{color:#ffbf88;overflow-wrap:anywher
 <label><span>Traços do fluxo</span><input type="checkbox" checked id="trails"></label>
 <button id="save">Salvar imagem PNG</button>
 <details><summary>Importar do Blender</summary><p>Aplique as transformações e exporte em STL ou OBJ com Z para cima e o nariz apontando para −X. Use até 200 mil triângulos e 30 MB. O simulador preenche a projeção de todas as faces. Os arquivos ficam no seu computador.</p></details></aside></main>
+<script src="importer.js"></script>
 <script>
 const $=id=>document.getElementById(id), W=240,H=120,N=W*H,U=.065,
 dx=[0,1,0,-1,0,1,-1,-1,1],dy=[0,0,1,0,-1,1,1,-1,-1],rev=[0,3,4,1,2,7,8,5,6],wt=[4/9,1/9,1/9,1/9,1/9,1/36,1/36,1/36,1/36],
@@ -36,40 +45,13 @@ field=()=>new Float32Array(N),vx=field(),vy=field(),solid=field(),ctx=$('view').
 layer=document.createElement('canvas'),g=layer.getContext('2d',{willReadFrequently:true})
 layer.width=W;layer.height=H
 let f=new Float32Array(N*9),b=f.slice(),ticks=0,mesh,playing=!matchMedia('(prefers-reduced-motion: reduce)').matches,particles=[],path
-function parse(buf,obj){
- const t=[],v=[],d=new DataView(buf),n=buf.byteLength>=84?d.getUint32(80,true):0
- if(!obj&&n&&84+50*n<=buf.byteLength){
- if(n>200000)throw Error()
- for(let j=0;j<n;j++)for(let k=0;k<9;k++)t.push(d.getFloat32(96+j*50+4*k,true))
- }else for(let line of new TextDecoder().decode(buf).split(/\r?\n/)){
- let [op,...a]=line.split('#')[0].trim().split(/\s+/)
- if(obj&&op==='v')v.push(a.slice(0,3).map(Number))
- if(obj&&op==='f'){
- let ids=a.map(s=>{let i=Number(s.split('/')[0]);return v[i<0?v.length+i:i-1]})
- for(let k=2;k<ids.length;k++){t.push(...ids[0],...ids[k-1],...ids[k]);if(t.length>1800000)throw Error()}
- }
- if(!obj&&op==='vertex')t.push(...a.slice(0,3).map(Number))
- if(t.length>1800000)throw Error()
- }
- if(!t.length||t.length%9||!t.every(Number.isFinite))throw Error()
- let lo=[Infinity,Infinity,Infinity],hi=lo.map(x=>-x)
- t.forEach((x,i)=>{let k=i%3;lo[k]=Math.min(lo[k],x);hi[k]=Math.max(hi[k],x)})
- let l=Math.max(...hi.map((x,k)=>x-lo[k]))
- if(!l||!isFinite(l))throw Error()
- return Float32Array.from(t,(x,i)=>(x-lo[i%3])/l-(hi[i%3]-lo[i%3])/(2*l))
-}
-$('upload').onclick=()=>$('file').click()
-$('file').onchange=async e=>{
- let file=e.target.files[0];if(!file)return
- e.target.value=''
- try{
- if(file.size>30000000||!/\.(obj|stl)$/i.test(file.name))throw Error()
- mesh=parse(await file.arrayBuffer(),/\.obj$/i.test(file.name))
- let s=$('shape');s.options[4]=new Option('Modelo importado');s.selectedIndex=4
- $('name').textContent=file.name+' · '+mesh.length/9+' triângulos'
+modelImport.install((data,name)=>{
+ mesh=data
+ const s=$('shape')
+ s.options[4]=new Option('Modelo importado');s.selectedIndex=4
+ $('name').textContent=name+' · '+mesh.length/9+' triângulos'
  $('angle').value=$('yaw').value=0;reset()
- }catch{$('error').textContent='Falha ao ler o modelo. Confira o formato, as faces e os limites de importação.'}
-}
+},true)
 function geometry(){
  let m=$('shape').selectedIndex,a=+$('angle').value*Math.PI/180,r=+$('yaw').value*Math.PI/180,L=+$('size').value*H/100
  $('yaw').disabled=m!==4;$('name').hidden=m!==4

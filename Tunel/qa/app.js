@@ -7,12 +7,16 @@ import {createFlow} from './flow.js'
 import * as T from 'three'
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js'
 import {solver} from './solver.js'
-import {parse} from './parse.js'
+import {install} from './importer.js'
 const $=id=>document.getElementById(id),val=id=>['model','display'].includes(id)?$(id).selectedIndex:+$(id).value,fmt=n=>Number(n.toPrecision(4)).toLocaleString('pt-BR',{maximumSignificantDigits:4})
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(35,1,.01,100)
 camera.up.set(0,0,1)
 let renderer
-try{renderer=new T.WebGLRenderer({canvas:$('scene'),alpha:true,antialias:true})}catch(e){$('err').textContent='WebGL 2 indisponível. Abra no Edge com aceleração gráfica.';throw e}
+try{renderer=new T.WebGLRenderer({canvas:$('scene'),alpha:true,antialias:true})}catch(e){
+ $('file').disabled=true
+ $('importError').textContent=$('err').textContent='WebGL 2 indisponível. Abra a página no Edge com aceleração gráfica para visualizar o modelo.'
+ throw e
+}
 renderer.setPixelRatio(Math.min(2,devicePixelRatio))
 let controls=new OrbitControls(camera,renderer.domElement)
 controls.minDistance=.5;controls.maxDistance=10;controls.enablePan=false
@@ -21,7 +25,15 @@ controls.addEventListener('change',paint)
 function home(){
  const car=val('model')===3,roadView=car&&$('ground').value!=='free'
  controls.target.set(roadView?.13:0,0,roadView?.145:0)
- camera.position.set(-1.1,-3.2,roadView?.70:1.0).setLength((car?1.8:3.65)/Math.min(1,camera.aspect)).add(controls.target);controls.update();paint()}
+ camera.position.set(-1.1,-3.2,roadView?.70:1.0).setLength((car?1.8:3.65)/Math.min(1,camera.aspect)).add(controls.target);controls.update()
+ if(val('model')===4&&original.geometry.attributes.position){
+ const geo=original.geometry
+ if(!geo.boundingBox)geo.computeBoundingBox()
+ const {min,max}=geo.boundingBox,points=[]
+ for(const x of [min.x,max.x])for(const y of [min.y,max.y])for(const z of [min.z,max.z])points.push(new T.Vector3(x,y,z))
+ fitTrajectory(points)
+ }else paint()
+}
 $('home').onclick=home
 new ResizeObserver(()=>{let {clientWidth:w,clientHeight:h}=$('scene');renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();home()}).observe($('scene').parentNode)
 function fitTrajectory(points){
@@ -117,7 +129,16 @@ for(const key of ['cutCenter','cutTires'])$(key).onclick=()=>{
  for(const id of ['cutCenter','cutTires'])$(id).setAttribute('aria-pressed',id===key?'true':'false')
  meshPreview()
 }
-function voxelize(){
+function setGeometry(){
+ const geo=new T.BufferGeometry()
+ geo.setAttribute('position',new T.BufferAttribute(shapes[val('model')].slice(),3))
+ if(val('yaw'))geo.rotateZ(val('yaw')*Math.PI/180)
+ if(val('angle'))geo.rotateY(val('angle')*Math.PI/180)
+ geo.computeVertexNormals()
+ original.geometry.dispose();original.geometry=geo
+ return geo
+}
+function voxelize(preview){
  roadSetup=settings()
  D=val('grid')
  const W=5*D,B=3*D,N=W*B*B,center=[2*D,B/2,B/2],stride=[1,W,W*B]
@@ -125,10 +146,7 @@ function voxelize(){
  if(cacheKey!==nextKey){
  cacheKey='';groundScene.reset();road=null
  solid=new Uint8Array(N)
- const geo=new T.BufferGeometry()
- geo.setAttribute('position',new T.BufferAttribute(shapes[val('model')].slice(),3))
- geo.rotateZ(val('yaw')*Math.PI/180);geo.rotateY(val('angle')*Math.PI/180);geo.computeVertexNormals()
- original.geometry.dispose();original.geometry=geo
+ const geo=preview||setGeometry()
  if(roadSetup){
  road=roadGeometry(geo,D,solid,roadSetup)
  groundScene.configure(road,D,roadSetup,geo,val('model')===3?spokes:[])
@@ -232,8 +250,10 @@ function finish(msg){
 }
 const wake=wakeView(scene,paint)
 const stream=createFlow(scene,paint,fitTrajectory,groundScene.tick)
-let previousModel=0,saved=null
-function prepare(){
+const importHint=$('filename').textContent
+let previousModel=0,saved=null,revision=0
+function prepare(imported=false){
+ const current=++revision
  const car=val('model')===3
  if(car&&previousModel!==3){
  saved=['angle','yaw','length','grid','area','re','surface','paths','ground','wheels','clearance'].map(id=>$(id).value)
@@ -246,46 +266,52 @@ function prepare(){
  ;['angle','yaw','length','grid','area','re','surface','paths','ground','wheels','clearance'].forEach((id,i)=>$(id).value=saved[i])
  if(val('model')===4){$('angle').value=$('yaw').value=0;$('area').value=''}
  }
- if(previousModel!==val('model')){if(val('model')===4){$('ground').value='free';$('wheels').value='none'}home()}
+ const changed=previousModel!==val('model')
+ if(changed&&val('model')===4){$('ground').value='free';$('wheels').value='none'}
  previousModel=val('model')
  $('carinfo').hidden=!car;$('filename').hidden=car
+ $('filename').textContent=val('model')===4?$('model').value+' · '+(shapes[4].length/9).toLocaleString('pt-BR')+' triângulos. Confira a dimensão em metros.':importHint
  $('carinfo').textContent='Fastback GT · '+(shapes[3].length/9).toLocaleString('pt-BR')+' triângulos · pneus de raio 0,351 m na escala de fábrica. Malha fina pode levar vários minutos.'
 
  arrows.visible=true;stream.clear();wake.reset()
  valid=false;finish('Configurando');$('err').textContent='';$('progress').value=0
  probe=-1;point=null;records=[];last=null;shear=null;$('csv').disabled=true
  for(let id of ['drag','lift','cd','cl'])$(id).textContent='—'
+ let preview=null
+ if(imported||changed&&val('model')===4){
+ // Display the imported triangles even when a CFD parameter is invalid.
+ groundScene.reset();cacheKey='';road=null;patch=null
+ $('meshPreview').hidden=true
+ $('info').textContent=$('meshSummary').textContent=$('roadInfo').textContent=''
+ $('display').selectedIndex=0
+ original.material=plain
+ preview=setGeometry()
+ show();home()
+ if(imported){
+ $('scene').scrollIntoView({block:'nearest'})
+ return new Promise(resolve=>setTimeout(()=>{if(current===revision)complete();resolve()},32))
+ }
+ }
+ complete()
+ function complete(){
  try{
  for(let id of ['angle','yaw','length','speed','area']){
  let el=$(id);if(!el.validity.valid||(!el.value&&id!=='area'))throw Error('Confira o campo '+el.labels[0].textContent)
  }
- voxelize();valid=true;finish('Pronto para simular')
+ voxelize(preview);valid=true;finish('Pronto para simular')
  }catch(e){$('err').textContent=e.message;finish('Verifique o modelo e os parâmetros')}
+ if(changed&&!preview)home()
+ }
 }
-for(let el of document.querySelectorAll('aside input:not([type=file]),aside select:not(#display)'))el.addEventListener('input',prepare)
-$('upload').onclick=()=>$('file').click()
-$('file').onchange=async e=>{
- let file=e.target.files[0];e.target.value='';if(!file)return
- try{
- if(file.size>120000000)throw Error("O limite é 120 MB.")
- if(!/\.(obj|stl)$/i.test(file.name))throw Error("Selecione STL ou OBJ.")
- $('upload').disabled=true;$('upload').textContent='Lendo modelo…'
- const buffer=await file.arrayBuffer()
- shapes[4]=await new Promise((resolve,reject)=>{
- const code='const decode='+parse.toString()+';onmessage=({data})=>{try{const p=decode(data.buffer,data.obj);postMessage({p},[p.buffer])}catch(e){postMessage({error:e.message})}}'
- const url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}))
- const loader=new Worker(url);URL.revokeObjectURL(url)
- loader.onmessage=({data})=>{loader.terminate();if(data.error)reject(Error(data.error));else resolve(data.p)}
- loader.onerror=()=>{loader.terminate();reject(Error('Não foi possível processar o arquivo.'))}
- loader.postMessage({buffer,obj:/\.obj$/i.test(file.name)},[buffer])
- })
- fileVersion++;$('wheels').value='none';$('ground').value='free'
- $('model').options[4]=new Option(file.name);$('model').selectedIndex=4
+for(let el of document.querySelectorAll('aside input:not([type=file]),aside select:not(#display)'))el.addEventListener('input',()=>prepare())
+install((data,name)=>{
+ shapes[4]=data
+ fileVersion++
+ $('wheels').value='none';$('ground').value='free'
+ $('model').options[4]=new Option(name,name);$('model').selectedIndex=4
  $('angle').value=$('yaw').value=0;$('area').value=''
- $('filename').textContent=file.name+' · '+shapes[4].length/9+' triângulos. Confira a dimensão em metros.'
- prepare();home()
- }catch(e){$('err').textContent=e.message}finally{$('upload').disabled=false;$('upload').textContent='↑ Importar STL ou OBJ'}
-}
+ return prepare(true)
+})
 $('stop').onclick=()=>finish('Interrompido · resultados parciais')
 $('run').onclick=()=>{
  prepare();if(!valid)return

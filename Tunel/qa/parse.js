@@ -1,11 +1,11 @@
-// Self-contained for use in an import worker. Scan text line-by-line to avoid
-// retaining a second copy of all tokens for large ASCII STL/OBJ files.
-export function parse(buf,obj){
- const max=1000000,limit=max*9,view=new DataView(buf)
+// Self-contained for use in an import worker. Avoid retaining all text tokens.
+export function parse(buf,obj,max=1000000){
+ const limit=max*9,view=new DataView(buf)
+ if(!buf.byteLength)throw Error('O arquivo está vazio. Exporte o modelo novamente.')
  const count=buf.byteLength>=84?view.getUint32(80,true):0
  const binary=!obj&&count>0&&84+50*count<=buf.byteLength
  function invalid(){throw Error('Geometria inválida. Verifique os vértices e as faces do arquivo.')}
- function tooLarge(){throw Error('O modelo excede 1 milhão de triângulos.')}
+ function tooLarge(){throw Error('O modelo excede '+(max===1000000?'1 milhão de':'200 mil')+' triângulos.')}
  if(binary&&count>max)tooLarge()
  let data=new Float64Array(binary?count*9:Math.min(limit,Math.max(900,Math.ceil(buf.byteLength/6))))
  let n=0
@@ -28,12 +28,26 @@ export function parse(buf,obj){
  const a=96+50*i+12*j
  emit(view.getFloat32(a,true),view.getFloat32(a+4,true),view.getFloat32(a+8,true))
  }
+ }else if(!obj){
+ // Binary files can start with "solid". Check the record length first,
+ // and reject incomplete binary data before decoding it as text.
+ const head=new Uint8Array(buf,0,Math.min(buf.byteLength,512))
+ const utf16=head[0]===255&&head[1]===254?'utf-16le':head[0]===254&&head[1]===255?'utf-16be':null
+ if(!utf16&&head.includes(0))throw Error('STL binário incompleto ou sem faces. Exporte o modelo novamente.')
+ const text=new TextDecoder(utf16||'utf-8').decode(buf)
+ // Whitespace (including newlines) separates STL tokens. A facet may
+ // occupy a single line or have line breaks between coordinates.
+ const vertex=/(?:^|\s)vertex\s+(\S+)\s+(\S+)\s+(\S+)/gi
+ const coordinate=s=>Number(s.replace(',','.'))
+ let match
+ while((match=vertex.exec(text)))emit(coordinate(match[1]),coordinate(match[2]),coordinate(match[3]))
+ if(!n||n%9)throw Error('STL sem triângulos completos. Exporte em STL binário ou ASCII.')
  }else{
  const text=new TextDecoder().decode(buf)
  let vertices=new Float64Array(3000),used=0
  for(const match of text.matchAll(/[^\r\n]+/g)){
  const raw=match[0].trimStart()
- if(obj?!/^[vf]\s/.test(raw):!/^vertex\s/i.test(raw))continue
+ if(!/^[vf]\s/.test(raw))continue
  const tokens=raw.split('#',1)[0].trim().split(/\s+/)
  if(tokens[0]==='f'){
  if(tokens.length<4)invalid()
@@ -46,13 +60,13 @@ export function parse(buf,obj){
  if(i>=3)for(const at of [first,prev,k])emit(vertices[at],vertices[at+1],vertices[at+2])
  prev=k
  }
- }else if(obj){
+ }else{
  if(used+3>vertices.length){
  if(used>=limit)throw Error('Excesso de vértices OBJ. Remova os vértices soltos.')
  const larger=new Float64Array(Math.min(limit,2*vertices.length));larger.set(vertices);vertices=larger
  }
  for(let j=1;j<=3;j++)vertices[used++]=Number(tokens[j])
- }else emit(+tokens[1],+tokens[2],+tokens[3])
+ }
  }
  }
  if(!n||n%9)invalid()

@@ -4,6 +4,10 @@
 
 O cálculo roda no navegador com WebGL 2 e Web Workers. Os modelos STL e OBJ são processados localmente. Abra a página 3D, escolha o Fastback GT ou importe uma malha fechada, informe a maior dimensão e clique em **Simular**.
 
+## Importar um modelo
+
+Selecione **Importar STL ou OBJ** ou arraste um arquivo para a página. O leitor aceita STL binário e ASCII. Na versão 3D, a prévia mostra o modelo original antes da validação dos parâmetros de cálculo. Se o modelo aparecer mas **Simular** estiver desativado, confira o aviso abaixo dos resultados. Erros de leitura aparecem junto ao seletor de arquivos.
+
 ## Piso e rodas
 
 O Fastback GT inicia com piso móvel e pneus girando. O vento e o piso seguem +X. A velocidade angular em torno de Y é −U/R, dando +U na parte inferior do pneu. Para comparar, use o mesmo modelo com piso fixo ou móvel e pneus travados ou girando. A combinação de piso fixo com rotação, ou piso móvel com travamento, representa escorregamento. A distância ao chão é medida da base do modelo.
@@ -43,8 +47,9 @@ node Tunel/qa/refinetest.mjs 10 100 empty
 node Tunel/qa/refinetest.mjs 16 600 auto
 node Tunel/qa/refinetest.mjs 32 1200 uniform
 node Tunel/qa/importlimits.mjs
+node Tunel/qa/stlcheck.cjs
 ```
 
-O build gera Tunel/bundle.js e index.html. O GitHub Pages publica a raiz da branch main. Abra Tunel/3d.html para usar localmente. A versão 2D está em Tunel/index.html.
+O build gera Tunel/bundle.js, Tunel/importer.js e index.html. O teste stlcheck.cjs usa o Microsoft Edge. O GitHub Pages publica a raiz da branch main. Abra Tunel/3d.html para usar localmente. A versão 2D está em Tunel/index.html.
 
 As licenças das dependências de visualização e da fonte estão no diretório Tunel.

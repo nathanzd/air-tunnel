@@ -1,3 +1,4 @@
+import {roadGeometry,roadScene} from './road.js'
 import {wakeView} from './wake.js'
 import {fastback} from './car.js'
 import {surfaceMap} from './surface.js'
@@ -16,7 +17,10 @@ let controls=new OrbitControls(camera,renderer.domElement)
 controls.minDistance=.5;controls.maxDistance=10;controls.enablePan=false
 const paint=()=>renderer.render(scene,camera)
 controls.addEventListener('change',paint)
-function home(){controls.target.set(0,0,0);camera.position.set(-1.1,-3.2,1.0).setLength((val('model')===3?1.8:3.65)/Math.min(1,camera.aspect));controls.update();paint()}
+function home(){
+ const car=val('model')===3,roadView=car&&$('ground').value!=='free'
+ controls.target.set(roadView?.13:0,0,roadView?.145:0)
+ camera.position.set(-1.1,-3.2,roadView?.70:1.0).setLength((car?1.8:3.65)/Math.min(1,camera.aspect)).add(controls.target);controls.update();paint()}
 $('home').onclick=home
 new ResizeObserver(()=>{let {clientWidth:w,clientHeight:h}=$('scene');renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();home()}).observe($('scene').parentNode)
 function fitTrajectory(points){
@@ -62,17 +66,57 @@ function wing(){
  }
  return new Float32Array(a)
 }
-let shapes=[wing(),new T.SphereGeometry(.5,48,32).toNonIndexed().attributes.position.array,new T.BoxGeometry().toNonIndexed().attributes.position.array,fastback()]
+const spokes=[]
+let shapes=[wing(),new T.SphereGeometry(.5,48,32).toNonIndexed().attributes.position.array,new T.BoxGeometry().toNonIndexed().attributes.position.array,fastback(spokes)]
 let probe=-1;let worker,D,solid,faces,normals,shear,colors,A,q,cell,total,records=[],last,valid=false
 const axes=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]]
+const groundScene=roadScene(scene,grid)
+let road=null,wallCells=[],roadSetup=null,cacheKey='',fileVersion=0
+function settings(){
+ const car=val('model')===3,user=val('model')===4,on=$('ground').value!=='free'
+ const tires=on&&(car||user)&&$('wheels').value!=='none'
+ $('groundOptions').hidden=!on;$('axleOptions').hidden=!car&&!user
+ $('wheelSpecs').hidden=!user||!tires
+ $('extra').disabled=!on
+ if(!on&&val('grid')===48)$('grid').value=32
+ for(let id of ['angle','yaw']){$(id).disabled=tires;if(tires)$(id).value=0}
+ $('roadInfo').textContent=''
+ if(!on)return null
+ const L=val('length'),factor=car?1/4.6:1/L
+ if(!$('clearance').value||!$('clearance').validity.valid)throw Error('Confira a distância ao chão.')
+ const config={ratio:+($('ground').value==='moving'),clearance:val('clearance')/L,tires,spin:tires&&$('wheels').value==='rolling',radius:0,width:0,track:0,axles:[]}
+ if(tires){
+ const p=shapes[val('model')]
+ let lo=Infinity,hi=-Infinity
+ for(let i=0;i<p.length;i+=3){lo=Math.min(lo,p[i]);hi=Math.max(hi,p[i])}
+ const [r,w,t,f,b]=(car?[.351,.254,1.67,.84,3.76]:['radius','tread','track','frontAxle','rearAxle'].map(val)).map(x=>x*factor)
+ if(!(r>0&&r<=.5&&w>0&&t>w&&t+w<=1.1&&f>=r&&b-f>=2*r&&b+r<=hi-lo+.001))throw Error('Confira as medidas dos pneus e dos eixos em relação ao modelo.')
+ Object.assign(config,{radius:r,width:w,track:t,axles:[lo+f,lo+b]})
+ }
+ return config
+}
+function roadReadout(){
+ if(!road)return
+ const speed=val('speed'),rpm=road.spin?speed*30/(Math.PI*roadSetup.radius*val('length')):0
+ const units=roadSetup.tires?' · '+fmt(rpm)+' rpm · diâmetro de '+fmt(road.r*2)+' células':''
+ $('roadInfo').textContent='Piso a '+fmt(speed*road.ratio)+' m/s'+units+'. '+(road.gap<3?'Folga central de '+road.gap+(road.gap===1?' célula. ':' células. ')+(road.gap===0?'A passagem está fechada no centro da malha.':D<48?'Para avaliar o assoalho, compare com a malha 48.':'O fluxo sob o modelo ainda está pouco resolvido.'):'')+(road.spin!==!!road.ratio&&roadSetup.tires?' Ensaio com escorregamento.':'')
+}
 function voxelize(){
+ roadSetup=settings()
  D=val('grid')
  const W=5*D,B=3*D,N=W*B*B,center=[2*D,B/2,B/2],stride=[1,W,W*B]
+ const nextKey=JSON.stringify([val('model'),fileVersion,D,val('angle'),val('yaw'),roadSetup])
+ if(cacheKey!==nextKey){
+ cacheKey='';groundScene.reset();road=null
  solid=new Uint8Array(N)
  const geo=new T.BufferGeometry()
  geo.setAttribute('position',new T.BufferAttribute(shapes[val('model')].slice(),3))
  geo.rotateZ(val('yaw')*Math.PI/180);geo.rotateY(val('angle')*Math.PI/180);geo.computeVertexNormals()
  original.geometry.dispose();original.geometry=geo
+ if(roadSetup){
+ road=roadGeometry(geo,D,solid,roadSetup)
+ groundScene.configure(road,D,roadSetup,geo,val('model')===3?spokes:[])
+ }else{
  const pos=geo.attributes.position,tri=new T.Triangle(),box=new T.Box3(),low=new T.Vector3(),high=new T.Vector3(),shift=new T.Vector3(...center)
  for(let i=0;i<pos.count;i+=3){
  tri.setFromAttributeAndIndices(pos,i,i+1,i+2)
@@ -94,14 +138,15 @@ function voxelize(){
  for(let d of stride)for(let j of [i-d,i+d])if(solid[j]===0){solid[j]=2;queue[end++]=j}
  }
  for(let i=0;i<N;i++)solid[i]=+(solid[i]!==2)
- let points=[],front=new Set();faces=[];normals=[];nx=[]
+ }
+ wallCells=[];let points=[],front=new Set();faces=[];normals=[];nx=[]
  for(let i=0;i<N;i++)if(solid[i]){
  front.add(i/W|0)
  let p=[i%W,(i/W|0)%B,i/(W*B)|0]
  for(let dir=0;dir<6;dir++){
  let axis=dir>>1,sign=dir%2?-1:1,j=i+stride[axis]*sign
- if(solid[j])continue
- faces.push(j);normals.push(axis);nx.push(axis===0?sign:0)
+ if(solid[j]||(road&&j<road.floor*W*B))continue
+ wallCells.push(i);faces.push(j);normals.push(axis);nx.push(axis===0?sign:0)
  for(let corner of [0,1,3,0,3,2])for(let k=0;k<3;k++){
  let offset=k===axis?(sign+1)/2:k===(axis+1)%3?corner&1:corner>>1
  points.push((p[k]+offset-center[k])/D)
@@ -114,8 +159,13 @@ function voxelize(){
  colors=new T.Float32BufferAttribute(new Float32Array(points.length),3)
  model.geometry.setAttribute('color',colors);model.geometry.computeVertexNormals()
  mapped.build(model.geometry.attributes.position,D)
- cell=val('length')/D;A=val('area')||front.size*cell*cell;q=.5*1.225*val('speed')**2
- $('info').textContent=N.toLocaleString('pt-BR')+' células · Δx '+fmt(cell)+' m · Área ref. '+fmt(A)+' m² · Bloqueio '+fmt(100*front.size/(B*B))+'%'
+ cacheKey=nextKey
+ }
+ const frontArea=new Set()
+ for(let i=0;i<N;i++)if(solid[i])frontArea.add(i/W|0)
+ roadReadout()
+ cell=val('length')/D;A=val('area')||frontArea.size*cell*cell;q=.5*1.225*val('speed')**2
+ $('info').textContent=(N-(road?road.floor*W*B:0)).toLocaleString('pt-BR')+' células · Δx '+fmt(cell)+' m · Área ref. '+fmt(A)+' m² · Bloqueio '+fmt(100*frontArea.size/(B*(B-(road?.floor||0))))+'%'
  $('low').textContent='Pressão · ≤ −'+fmt(2*q)+' Pa';$('high').textContent='≥ +'+fmt(2*q)+' Pa'
  colorize();show()
 }
@@ -164,24 +214,25 @@ function finish(msg){
  worker?.terminate();worker=null;$('run').disabled=!valid;$('stop').disabled=true;$('status').textContent=msg
 }
 const wake=wakeView(scene,paint)
-const stream=createFlow(scene,paint,fitTrajectory)
+const stream=createFlow(scene,paint,fitTrajectory,groundScene.tick)
 let previousModel=0,saved=null
 function prepare(){
  const car=val('model')===3
  if(car&&previousModel!==3){
- saved=['angle','yaw','length','grid','area','re','surface','paths'].map(id=>$(id).value)
+ saved=['angle','yaw','length','grid','area','re','surface','paths','ground','wheels','clearance'].map(id=>$(id).value)
  $('angle').value=$('yaw').value=0;$('length').value=4.6;$('grid').value=24;$('area').value='';$('re').value=80
+ $('ground').value='moving';$('wheels').value='rolling';$('clearance').value=0;
  $('surface').value='pressure';$('paths').value='body';$('slice').checked=false
  if($('mode').value==='off')$('focus').click()
  }
  if(!car&&previousModel===3&&saved){
- ;['angle','yaw','length','grid','area','re','surface','paths'].forEach((id,i)=>$(id).value=saved[i])
+ ;['angle','yaw','length','grid','area','re','surface','paths','ground','wheels','clearance'].forEach((id,i)=>$(id).value=saved[i])
  if(val('model')===4){$('angle').value=$('yaw').value=0;$('area').value=''}
  }
- if(previousModel!==val('model'))home()
+ if(previousModel!==val('model')){if(val('model')===4){$('ground').value='free';$('wheels').value='none'}home()}
  previousModel=val('model')
  $('carinfo').hidden=!car;$('filename').hidden=car
- $('carinfo').textContent='Fastback GT · '+(shapes[3].length/9).toLocaleString('pt-BR')+' triângulos · fluxo livre, sem solo. Malha fina pode levar vários minutos.'
+ $('carinfo').textContent='Fastback GT · '+(shapes[3].length/9).toLocaleString('pt-BR')+' triângulos · pneus de raio 0,351 m na escala de fábrica. Malha fina pode levar vários minutos.'
 
  arrows.visible=true;stream.clear();wake.reset()
  valid=false;finish('Configurando');$('err').textContent='';$('progress').value=0
@@ -199,13 +250,24 @@ $('upload').onclick=()=>$('file').click()
 $('file').onchange=async e=>{
  let file=e.target.files[0];e.target.value='';if(!file)return
  try{
- if(file.size>30000000||!/\.(obj|stl)$/i.test(file.name))throw Error()
- shapes[4]=parse(await file.arrayBuffer(),/\.obj$/i.test(file.name))
+ if(file.size>120000000)throw Error("O limite é 120 MB.")
+ if(!/\.(obj|stl)$/i.test(file.name))throw Error("Selecione STL ou OBJ.")
+ $('upload').disabled=true;$('upload').textContent='Lendo modelo…'
+ const buffer=await file.arrayBuffer()
+ shapes[4]=await new Promise((resolve,reject)=>{
+ const code='const decode='+parse.toString()+';onmessage=({data})=>{try{const p=decode(data.buffer,data.obj);postMessage({p},[p.buffer])}catch(e){postMessage({error:e.message})}}'
+ const url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}))
+ const loader=new Worker(url);URL.revokeObjectURL(url)
+ loader.onmessage=({data})=>{loader.terminate();if(data.error)reject(Error(data.error));else resolve(data.p)}
+ loader.onerror=()=>{loader.terminate();reject(Error('Não foi possível processar o arquivo.'))}
+ loader.postMessage({buffer,obj:/\.obj$/i.test(file.name)},[buffer])
+ })
+ fileVersion++;$('wheels').value='none';$('ground').value='free'
  $('model').options[4]=new Option(file.name);$('model').selectedIndex=4
  $('angle').value=$('yaw').value=0;$('area').value=''
  $('filename').textContent=file.name+' · '+shapes[4].length/9+' triângulos. Confira a dimensão em metros.'
  prepare();home()
- }catch{$('err').textContent='Falha ao importar. Verifique o formato e os limites de tamanho.'}
+ }catch(e){$('err').textContent=e.message}finally{$('upload').disabled=false;$('upload').textContent='↑ Importar STL ou OBJ'}
 }
 $('stop').onclick=()=>finish('Interrompido · resultados parciais')
 $('run').onclick=()=>{
@@ -218,7 +280,7 @@ $('run').onclick=()=>{
  worker.onerror=e=>{finish('Falha no cálculo');$('err').textContent=e.message||'Reduza a resolução e tente novamente.'}
  worker.onmessage=({data:{t,history,cp,error,flow,air,tangential,shear:cf}})=>{
  if(error){finish(error);return}
- if(flow){arrows.visible=false;wake.record(t,flow,D,solid,model.geometry);stream.update(flow,air,D,solid,original.geometry,model.geometry)}
+ if(flow){arrows.visible=false;wake.record(t,flow,D,solid,model.geometry,road);stream.update(flow,air,D,solid,groundScene.staticMesh()||original.geometry,model.geometry,road)}
  let factor=1.225*(val('speed')/.06)**2*cell**2/history.length
  let drag=0,lift=0
  for(let [x,z] of history){drag+=x*factor;lift+=z*factor}
@@ -229,11 +291,11 @@ $('run').onclick=()=>{
  $('progress').value=t;$('status').textContent='Calculando · '+t+' / '+total
  if(t===total)finish('Concluído · '+total+' passos')
  }
- worker.postMessage({D,solid,faces,normals,Re:val('re'),total})
+ worker.postMessage({D,solid,faces,normals,road,wallCells,Re:val('re'),total})
 }
 $('csv').onclick=()=>{
- let lines=['passo,arrasto_N,sustentacao_N,Cd,Cl,Re,vento_ms,dimensao_m,area_m2,ataque_deg,giro_deg,resolucao']
- for(let row of records)lines.push([...row,val('re'),val('speed'),val('length'),A,val('angle'),val('yaw'),D].join(','))
+ let lines=['passo,arrasto_N,sustentacao_N,Cd,Cl,Re,vento_ms,dimensao_m,area_m2,ataque_deg,giro_deg,resolucao,piso,vel_piso_ms,rodas,rpm,distancia_piso_m']
+ for(let row of records)lines.push([...row,val('re'),val('speed'),val('length'),A,val('angle'),val('yaw'),D,$('ground').value,(road?.ratio||0)*val('speed'),roadSetup?.tires?$('wheels').value:'none',road?.spin?30*val('speed')/(Math.PI*roadSetup.radius*val('length')):0,road?val('clearance'):''].join(','))
  lines.push('','x_m,y_m,z_m,pressao_relativa_Pa,Cp,cisalhamento_Pa,Cf,arrasto_local_N_m2')
  let p=model.geometry.attributes.position
  for(let i=0;i<faces.length;i++)lines.push([...['getX','getY','getZ'].map(k=>(p[k](6*i)+p[k](6*i+2))*val('length')/2),last[i]*q,last[i],shear[i]*q,shear[i],localDrag[i]*q].join(','))
@@ -266,7 +328,8 @@ $('scene').addEventListener('click',e=>{
  probe=hit?Math.floor(hit.faceIndex/2):-1;readProbe()
 })
 
-$('side').onclick=()=>{controls.target.set(0,0,0);camera.position.set(0,-(val('model')===3?1.48:3.45)/Math.min(1,camera.aspect),0);controls.update();paint()}
+$('side').onclick=()=>{const roadView=road&&val('model')===3
+ controls.target.set(roadView?.14:0,0,roadView?.135:0);camera.position.set(0,-(val('model')===3?1.48:3.45)/Math.min(1,camera.aspect),0).add(controls.target);controls.update();paint()}
 
 
 $('surface').onchange=()=>colorize(last)
@@ -299,6 +362,7 @@ $('quarter').onclick=()=>{
  controls.target.set(0,0,0)
  if($('mode').value==='off')$('focus').click()
  if($('slice').checked)$('slice').click()
+ if($('renderStyle').value==='section')$('renderStyle').value='speed'
  $('paths').value='wake';$('paths').dispatchEvent(new Event('change'))
  const box=new T.Box3().setFromBufferAttribute(original.geometry.attributes.position)
  box.getCenter(controls.target);controls.target.x=box.max.x+.055
@@ -311,4 +375,3 @@ $('contrast').onchange=()=>colorize(last)
 
 
 $('exitWake').onclick=()=>{$('paths').value='body';$('paths').dispatchEvent(new Event('change'));home()}
-

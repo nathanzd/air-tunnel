@@ -4,9 +4,15 @@ const fmt=x=>x.toLocaleString('pt-BR',{maximumFractionDigits:2})
 // The color transfer function is shared between the ribbons and the fine lines.
 // Bounds are fixed in Cp, so a change of density or camera cannot alter a value.
 export function lineView(scene,paint,fit){
- const uniforms={clock:{value:0},chosen:{value:-1},screen:{value:new T.Vector2()},power:{value:1}}
+ const uniforms={style:{value:0},clock:{value:0},chosen:{value:-1},screen:{value:new T.Vector2()},power:{value:1}}
  const fragmentShader=`
- uniform float clock,power,chosen;
+ uniform float clock,power,chosen,style;
+ vec3 velocity(float x){
+ float t=clamp(x/1.35,0.,1.)*7.;
+ vec3 c[8];c[0]=vec3(.051,.106,.31);c[1]=vec3(.098,.286,.671);c[2]=vec3(.067,.667,.847);c[3]=vec3(.075,.8,.682);
+ c[4]=vec3(.573,.847,.388);c[5]=vec3(1.,.867,.294);c[6]=vec3(.976,.427,.137);c[7]=vec3(.737,.118,.176);
+ int i=min(int(t),6);return sRGBTransferEOTF(vec4(mix(c[i],c[i+1],t-float(i)),1.)).rgb;
+ }
  varying vec4 info;
  varying float opacity;
  varying float edge;
@@ -17,14 +23,18 @@ export function lineView(scene,paint,fit){
  float head=smoothstep(.70,.965,pulse)*(1.-smoothstep(.965,1.,pulse));
  vec3 base=mix(vec3(.01,.31,.86),vec3(.68,1.,.94),suction);
  base=mix(base,vec3(.115,.048,.39),compression);
+ if(style==1.)base=velocity(info.y);
+ if(style==2.)base=vec3(.90,.98,1.);
  if(info.z<-.002)base=vec3(1.,.15,.01);
  float alpha=opacity*(.60+.36*suction+.33*head)*(1.-smoothstep(.58,1.,abs(edge)));
+ if(style==2.&&info.w<0.)alpha*=.32;
+ if(style==1.)alpha*=1.35;
  if(chosen>=0.){
   if(abs(chosen-info.w)>.25)alpha*=.065;
   else alpha=.98*(1.-smoothstep(.62,1.,abs(edge)));
  }
  float tail=smoothstep(.54,.69,pulse)*(1.-smoothstep(.69,.82,pulse));
- gl_FragColor=vec4(mix(base,vec3(1.),head*.34)*(1.-.52*tail),clamp(alpha*power,0.,1.));
+ gl_FragColor=vec4(mix(base,vec3(1.),head*(style==2.?0.:.34))*(1.-(style==2.?.84:.52)*tail),clamp(alpha*power,0.,1.));
  #include <colorspace_fragment>
  }`
  const common=`
@@ -72,7 +82,9 @@ export function lineView(scene,paint,fit){
  background.renderOrder=4;main.renderOrder=6
  group.add(background,main,marker);scene.add(group)
  let focus=[],bp=[],bd=[],points=[],values=[],visible=false,inspecting=false
- function reset(){focus=[];bp=[];bd=[];points=[];values=[]}
+ function reset(){
+ uniforms.style.value={pressure:0,speed:1,section:2}[$('renderStyle').value]
+ focus=[];bp=[];bd=[];points=[];values=[]}
  function add(path,highlight,id){
  if(path.length<3)return
  const code=highlight?focus.length:-2
@@ -83,11 +95,12 @@ export function lineView(scene,paint,fit){
  if(a.p.distanceToSquared(b.p)>.004)continue
  for(const s of [a,b]){
  coords.push(s.p.x,s.p.y,s.p.z)
- info.push(s.t+(id*.618034)%1,s.cp,s.ux,code)
+ info.push(s.t+(id*.618034)%1,uniforms.style.value===0?s.cp:s.speed,s.ux,code)
  }
  }
  }
  function commit(){
+ $('airLow').parentElement.hidden=uniforms.style.value!==0
  const q=.6125*(+$('speed').value)**2
  $('airLow').textContent='Ar ≤ −'+fmt(.45*q)+' Pa'
  $('airHigh').textContent='≥ +'+fmt(.6*q)+' Pa'

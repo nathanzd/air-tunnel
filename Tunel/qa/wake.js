@@ -21,7 +21,7 @@ export function wakeView(scene,paint){
  if(iso){group.remove(iso,reverse);iso.geometry.dispose();reverse.dispose();iso=null}
  $('wakeTime').value=0;sync()
  }
- function init(d,solid,geometry){
+ function init(d,solid,geometry,road){
  D=d;W=5*d;B=3*d;n=2*d;L=+$('length').value;U=+$('speed').value
  const box=new T.Box3().setFromBufferAttribute(geometry.attributes.position)
  const center=box.getCenter(new T.Vector3())
@@ -31,7 +31,7 @@ export function wakeView(scene,paint){
  z0=clamp(Math.round(center.z*D+B/2)-D,1,B-n-1)
  mask=new Uint8Array(n**3)
  for(let k=0;k<n;k++)for(let j=0;j<n;j++)for(let i=0;i<n;i++)
- mask[i+n*(j+n*k)]=solid[x0+i+W*(y0+j+B*(z0+k))]
+ mask[i+n*(j+n*k)]=z0+k<(road?.floor||0)?2:solid[x0+i+W*(y0+j+B*(z0+k))]
  iso=new MarchingCubes(n,gold,false,false,45000)
  iso.position.set((x0+D+.5)/D-2,(y0+D+.5)/D-1.5,(z0+D+.5)/D-1.5)
  iso.frustumCulled=false;iso.renderOrder=2
@@ -47,14 +47,15 @@ export function wakeView(scene,paint){
  slider.value=cross?rear-x0+Math.round(D*.12):D
  inspect=null
  }
- function record(t,flow,d,solid,geometry){
- if(!history.length)init(d,solid,geometry)
+ function record(t,flow,d,solid,geometry,road){
+ if(!history.length)init(d,solid,geometry,road)
  const v=new Float32Array(n**3*3)
  for(let k=0;k<n;k++)for(let j=0;j<n;j++){
  const p=3*(x0+W*(y0+j+B*(z0+k)))
  v.set(flow.subarray(p,p+n*3),3*n*(j+n*k))
  }
  const seek=$('wakeTime'),follow=!timer&&+seek.value>=history.length-1
+ if(history.length>=16&&D>32){history.splice(1,1);if(!follow&&+seek.value>0)seek.value=+seek.value-1}
  history.push({t,v})
  seek.max=history.length-1
  if(follow)seek.value=history.length-1
@@ -141,9 +142,9 @@ export function wakeView(scene,paint){
  for(let k=bottom;k<top;k++)for(let i=left;i<right;i++){
  const a=index(i,k),x=(i-left+.5)*cell,y=(top-k-.5)*cell
  if(mask[a]){
- ctx.fillStyle='#303943';ctx.fillRect(x-cell/2,y-cell/2,cell,cell)
+ ctx.fillStyle=mask[a]===2?'#070b0e':'#303943';ctx.fillRect(x-cell/2,y-cell/2,cell,cell)
  // Only mark an actual change of tangential velocity sign on consecutive horizontal wall faces.
- if(!cross&&i>left&&mask[a-1]){
+ if(!cross&&i>left&&mask[a]===1&&mask[a-1]===1){
  for(const step of [n*n,-n*n]){
  if(mask[a+step]||mask[a-1+step])continue
  if(v[3*(a+step)]<0&&v[3*(a-1+step)]>=0){
@@ -185,7 +186,7 @@ export function wakeView(scene,paint){
  const i=clamp(Math.floor(inspect[0]*width),0,width-1)+left,k=top-1-clamp(Math.floor(inspect[1]*height),0,height-1)
  const a=index(i,k)
  ctx.strokeStyle='white';ctx.lineWidth=3;ctx.strokeRect((i-left)*cell+1,(top-1-k)*cell+1,cell-2,cell-2)
- $('wakePoint').textContent=mask[a]?'Célula da carroceria':'Ux '+fmt(v[3*a]*U,3)+' m/s · ω'+(cross?'x':'y')+' '+fmt(wx[a]*U/L)+' s⁻¹ · Q* '+fmt(q[a],3)
+ $('wakePoint').textContent=mask[a]?(mask[a]===2?'Abaixo do piso':'Célula da carroceria'):'Ux '+fmt(v[3*a]*U,3)+' m/s · ω'+(cross?'x':'y')+' '+fmt(wx[a]*U/L)+' s⁻¹ · Q* '+fmt(q[a],3)
  }else $('wakePoint').textContent='Toque no corte para medir uma célula.'
  }
  function stop(){clearInterval(timer);timer=null;$('wakePlay').textContent='Reproduzir cortes'}

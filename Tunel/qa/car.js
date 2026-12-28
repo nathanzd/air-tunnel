@@ -1,6 +1,6 @@
 import * as T from 'three'
 // Closed longitudinal loft, dimensions in metres. X points toward the tail.
-export function fastback(){
+export function fastback(spokes=[]){
  const vertices=[]
  function tri(a,b,c){vertices.push(...a,...b,...c)}
  function quad(a,b,c,d){tri(a,b,c);tri(a,c,d)}
@@ -43,10 +43,12 @@ export function fastback(){
  add(new T.TorusGeometry(.29,.061,16,80).rotateX(Math.PI/2),x,y+s*.059,.348)
  add(new T.TorusGeometry(.223,.014,10,80).rotateX(Math.PI/2),x,y+s*.118,.348)
  add(new T.CylinderGeometry(.066,.066,.04,40),x,y+s*.117,.348)
+ const start=vertices.length
  for(let j=0;j<10;j++){
  let angle=j*Math.PI/5
  add(new T.BoxGeometry(.184,.024,.028).translate(.128,0,0).rotateY(angle),x,y+s*.118,.348)
  }
+ spokes.push({start,end:vertices.length,x:x/4.6})
  }
  add(new T.SphereGeometry(1,32,16).scale(.095,.102,.043),-.665,s*.974,.983)
  add(new T.BoxGeometry(.047,.16,.044).rotateX(s*.38),-.665,s*.875,.947)

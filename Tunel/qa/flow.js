@@ -1,7 +1,10 @@
+import {sectionView} from './section.js'
 import {createTraces} from './traces.js'
 import * as T from 'three'
-export function createFlow(scene,paint,fit){
+export function createFlow(scene,paint,fit,roadTick){
  const $=id=>document.getElementById(id)
+ const planeView=sectionView(scene)
+ let road=null
  const traces=createTraces(scene,paint,fit)
  let active=false,contour=false,original,voxel
  const max=3800,segments=6,points=new Float32Array(max*segments*6),colors=new Float32Array(points.length)
@@ -52,7 +55,7 @@ export function createFlow(scene,paint,fit){
  for(let h=0;h<B;h++)for(let x=0;x<W;x++){
  let i=x+W*(top?h+B*k:k+B*h),j=4*(x+W*h)
  let c=lut[Math.min(255,Math.floor(255*scalar[i]))].getHex()
- pixels[j]=c>>16;pixels[j+1]=c>>8&255;pixels[j+2]=c&255;pixels[j+3]=solid[i]?0:255
+ pixels[j]=c>>16;pixels[j+1]=c>>8&255;pixels[j+2]=c&255;pixels[j+3]=solid[i]||i<W*B*floor?0:255
  }
  tex.needsUpdate=true
  let coord=(k+.5-B/2)/D
@@ -68,11 +71,13 @@ export function createFlow(scene,paint,fit){
  $('sectionPos').oninput=()=>{drawSections();paint()}
  const ramp=[0x122945,0x195f95,0x00adbf,0x76f4ce,0xffcb62].map(n=>new T.Color(n))
  const lut=Array.from({length:256},(_,i)=>{let v=i*4/255,j=Math.min(3,v|0);return ramp[j].clone().lerp(ramp[j+1],v-j)})
- let air,field,solid,D,W,B,scalar,paused=matchMedia('(prefers-reduced-motion: reduce)').matches,clock=0,raf,count
+ let floor=0,air,field,solid,D,W,B,scalar,paused=matchMedia('(prefers-reduced-motion: reduce)').matches,clock=0,raf,count
  const particles=Array.from({length:max},()=>new T.Vector3()),v=new T.Vector3(),mid=new T.Vector3(),next=new T.Vector3()
  function sample(p,out,measure){
  let x=(p.x+2)*D,y=(p.y+1.5)*D,z=(p.z+1.5)*D
- if(x<.51||x>=W-.51||y<.51||y>=B-.51||z<.51||z>=B-.51||solid[(x|0)+W*((y|0)+B*(z|0))])return -1
+ if(x<.51||x>=W-.51||y<.51||y>=B-.51||z<(floor?floor+.001:.51)||z>=B-.51||solid[(x|0)+W*((y|0)+B*(z|0))])return -1
+ const wallWeight=floor?Math.max(0,1-2*(z-floor)):0
+ if(wallWeight)z=floor+.5
  x-=.5;y-=.5;z-=.5
  let base=(x|0)+W*((y|0)+B*(z|0)),a=0,cp=0,weight=0
  x%=1;y%=1;z%=1;out.set(0,0,0)
@@ -82,6 +87,7 @@ export function createFlow(scene,paint,fit){
  if(measure&&!solid[i]){cp+=w*air[i];weight+=w}
  out.x+=w*field[3*i];out.y+=w*field[3*i+1];out.z+=w*field[3*i+2];a+=w*scalar[i]
  }
+ if(wallWeight){out.multiplyScalar(1-wallWeight);out.x+=wallWeight*road.ratio}
  if(measure)measure.cp=weight?cp/weight:0
  return a
  }
@@ -117,7 +123,7 @@ export function createFlow(scene,paint,fit){
  }
  function animate(now){
  if(!active||paused||document.hidden)return
- if(now-clock>=24){if(contour)traces.tick(Math.min(.06,(now-clock)*.001));else advance(Math.min(.026,(now-clock)*.00055));clock=now;paint()}
+ if(now-clock>=24){roadTick(Math.min(.06,(now-clock)*.001)*Number($("pulseSpeed").value));if(contour)traces.tick(Math.min(.06,(now-clock)*.001));else advance(Math.min(.026,(now-clock)*.00055));clock=now;paint()}
  raf=requestAnimationFrame(animate)
  }
  function play(){
@@ -138,7 +144,11 @@ export function createFlow(scene,paint,fit){
  $('metric').textContent=curl?'Vorticidade · 0':'Velocidade · 0'
  $('limit').textContent='≥ '+(curl?8*+$('speed').value/+$('length').value:2*+$('speed').value).toLocaleString('pt-BR')+(curl?' s⁻¹':' m/s')
  $('note').textContent=!field?'Clique em Simular para calcular o vento. Os traços aparecem a partir do passo 20.':curl?'Tons quentes indicam rotação intensa, que também ocorre sem turbulência.':'Os traços seguem o campo 3D mais recente. A animação continua após o cálculo.'
- if(active&&contour)$('note').textContent='Quanto menor a pressão do ar, mais clara a linha. Laranja indica fluxo reverso. '+($('display').selectedIndex===0?'Ajuste visual ao contorno original.':'Trajetórias sem ajuste.')+' Pulsos indicam direção, sem escala de tempo real.'
+  const style=$('renderStyle').value
+ $('planeSettings').hidden=style!=='section'||off
+ $('renderStyle').disabled=off
+ planeView.draw(field,air,solid,D,road,active)
+ if(active&&contour)$('note').textContent=({pressure:'Quanto menor a pressão do ar, mais clara a linha.',section:'Plano XZ por velocidade. As linhas brancas mostram o percurso 3D.',speed:'Linhas coloridas pela velocidade local do ar.'}[style])+' Laranja nas linhas indica retorno. '+($('display').selectedIndex===0?'Ajuste visual ao contorno original.':'Trajetórias sem ajuste.')+' Pulsos indicam direção, sem escala de tempo real.'
  if(!active){drawSections();play();return}
  let N=solid.length
  scalar=new Float32Array(N)
@@ -151,16 +161,28 @@ export function createFlow(scene,paint,fit){
  }
  }
  drawSections()
- if(contour){traces.bind(original,voxel);traces.trace(sample,D,$('paths').value,+$('density').value,$('display').selectedIndex===0);play();return}
+ if(contour){traces.bind(original,voxel);traces.trace(sample,D,$('paths').value,+$('density').value,$('display').selectedIndex===0,road);play();return}
  count=+$('density').value;geom.setDrawRange(0,count*segments*2)
  if(reset){for(let n=0;n<count;n++)seed(n,true);for(let i=0;i<segments;i++)advance(.018)}
  play()
  }
- $('paths').onchange=$('mode').onchange=$('density').onchange=()=>refresh(true)
- $('slice').onchange=()=>{$('metric').parentElement.hidden=contour&&!$('slice').checked;drawSections();paint()}
+ $('renderStyle').onchange=()=>{
+ if($('renderStyle').value==='section')$('slice').checked=false
+ if($('paths').value==='volume')$('paths').value='body'
+ refresh(true)
+ }
+ $('planeY').oninput=()=>{if(active)planeView.draw(field,air,solid,D,road,true);else $('planeOffset').textContent='Y = '+(+$('planeY').value*+$('length').value/100).toLocaleString('pt-BR')+' m';paint()}
+ $('planeY').onchange=()=>refresh(true)
+ $('glyphs').onchange=$('planeY').oninput
+ $('paths').onchange=$('density').onchange=()=>refresh(true)
+ $('mode').onchange=()=>{
+ if($('mode').value==='curl'){$('slice').checked=true;if($('renderStyle').value==='section')$('renderStyle').value='speed'}
+ refresh(true)
+ }
+ $('slice').onchange=()=>{if($('slice').checked&&$('renderStyle').value==='section')$('renderStyle').value='speed';refresh(true)}
  $('pause').onclick=()=>{paused=!paused;play()}
  document.addEventListener('visibilitychange',play)
- return {redraw(){refresh(true)},clear(){field=null;refresh(false)},update(data,pressure,d,mask,geo,grid){air=pressure;original=geo;voxel=grid;let first=!field;field=data;D=d;W=5*D;B=3*D;solid=mask;if(first){locate();let [a,b]=bounds[+($('sectionMode').value==='top')];$('sectionPos').max=b-a;$('sectionPos').value=Math.floor((b-a)/2)}refresh(first)}}
+ return {redraw(){refresh(true)},clear(){field=null;refresh(false)},update(data,pressure,d,mask,geo,grid,ground){road=ground;floor=road?.floor||0;air=pressure;original=geo;voxel=grid;let first=!field;field=data;D=d;W=5*D;B=3*D;solid=mask;if(first){locate();let [a,b]=bounds[+($('sectionMode').value==='top')];$('sectionPos').max=b-a;$('sectionPos').value=Math.floor((b-a)/2)}refresh(first)}}
 }
 
 

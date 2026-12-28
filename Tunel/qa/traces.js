@@ -12,7 +12,7 @@ export function createTraces(scene,paint,fit){
  wall=new MeshBVH(voxel,{indirect:true})
  source=voxel.attributes.position
  }
- function trace(sample,D,kind,density,smooth){
+ function trace(sample,D,kind,density,smooth,road){
  view.reset()
  let groups=[[],[],[],[]],n=source.count/6
  const p=new T.Vector3(),u=new T.Vector3(),v=new T.Vector3(),h=new T.Vector3(),m=new T.Vector3()
@@ -76,16 +76,30 @@ export function createTraces(scene,paint,fit){
  const box=actual.getBoundingBox(new T.Box3()),center=box.getCenter(new T.Vector3())
  const rows=density===600?5:density===1800?12:20,cols=density===600?5:density===1800?11:17
  const width=box.max.y-box.min.y,height=box.max.z-box.min.z
+ const section=document.getElementById('renderStyle').value==='section'
  const central=(cols-1)/2
+ const station=Number(document.getElementById('planeY').value)/100
+ const lead=section?station:center.y
+ if(road&&kind==='body'){
+ const bottom=road.floor/D-1.5
+ for(let j=0;j<cols;j++){
+ let y=j===central?lead:center.y+((j+.5)/cols-.5)*width
+ for(let k=0;k<Math.max(1,Math.min(6,road.gap));k++){
+ const seed=new T.Vector3(center.x,y,bottom+(k+.5)/D)
+ if(sample(seed,u)>=0)line(seed,id++,j===central)
+ }
+ }
+ }
+
  for(let i=0;i<rows;i++)for(let j=0;j<cols;j++){
- const t=(j+.5)/cols-.5,gap=.055+.39*Math.pow((i+.4)/rows,1.35)
+ const t=(j+.5)/cols-.5,gap=.055+.52*Math.pow((i+.4)/rows,1.35)
  if(kind==='body'||kind==='roof'){
- line(new T.Vector3(center.x,center.y+t*(width+.16),box.max.z+gap),id++,j===central)
+ line(new T.Vector3(center.x,j===central?lead:center.y+t*(width+.16),box.max.z+gap),id++,j===central)
  }
  if(kind==='body'||kind==='sides'){
- for(const sign of [-1,1])line(new T.Vector3(center.x,center.y+sign*(width*.5+gap),center.z+t*(height+.14)),id++,kind==='sides'?j===central:j===central&&i%3===0)
+ for(const sign of [-1,1])line(new T.Vector3(center.x,center.y+sign*(width*.5+gap),center.z+t*(height+.14)),id++,kind==='sides'?j===central:!section&&j===central&&i%3===0)
  }
- if(kind==='body'&&i<rows/2)line(new T.Vector3(center.x,center.y+t*(width+.16),box.min.z-gap),id++,j===central)
+ if(!road&&kind==='body'&&i<rows/2)line(new T.Vector3(center.x,center.y+t*(width+.16),box.min.z-gap),id++,j===central)
  if(kind==='wake')line(new T.Vector3(rear+.14,center.y+t*(width+.22),center.z+((i+.5)/rows-.5)*(height+.22)),id++,j===central||i===Math.floor(rows/2))
  }
  for(let g=0;g<4;g++){

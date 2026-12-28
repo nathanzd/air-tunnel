@@ -12,3 +12,7 @@
 !/Tunel/qa/package.json
 !/Tunel/qa/package-lock.json
 /Tunel/comparacao.html
+!/Tunel/qa/section.js
+!/Tunel/qa/road.js
+!/Tunel/qa/roadtest.mjs
+!/Tunel/qa/importlimits.mjs

@@ -4,13 +4,23 @@
 
 O cálculo roda no navegador com WebGL 2 e Web Workers. Os modelos STL e OBJ são processados localmente. Abra a página 3D, escolha o Fastback GT ou importe uma malha fechada, informe a maior dimensão e clique em **Simular**.
 
+## Piso e rodas
+
+O Fastback GT inicia com piso móvel e pneus girando. O vento e o piso seguem +X. A velocidade angular em torno de Y é −U/R, dando +U na parte inferior do pneu. Para comparar, use o mesmo modelo com piso fixo ou móvel e pneus travados ou girando. A combinação de piso fixo com rotação, ou piso móvel com travamento, representa escorregamento. A distância ao chão é medida da base do modelo.
+
+Em arquivos externos STL/OBJ, use uma malha fechada de até 120 MB e 1 milhão de triângulos. Para rodas giratórias, use o veículo alinhado com a frente em −X e Z para cima. Confira raio, largura, bitola e a distância dos eixos à frente do veículo. As quatro rodas são aproximadas por envelopes cilíndricos idênticos. A geometria CFD é fixa. Os raios do Fastback giram visualmente e os arcos são indicadores. O movimento é mostrado em tempo ilustrativo.
+
+## Visualização e exportação
+
+A vista de velocidade usa um plano XZ móvel em Y. Ative Vetores para ver a projeção local de U ou escolha linhas 3D por pressão ou velocidade. O botão Exportar VTK salva o campo instantâneo em uma grade estruturada binária para o ParaView. Os pontos são os centros das células. U é a velocidade em m/s, p_relative é a pressão relativa em Pa e solid diferencia ar (0) de sólido (1). O arquivo não é um caso do OpenFOAM.
+
 ## Esteira
 
 Clique em **Esteira** para aproximar a câmera, ver as regiões de rotação dominante pelo critério Q e inspecionar células com fluxo reverso. O painel mostra o histórico de cortes longitudinais e transversais. A cena 3D permanece no campo mais recente. O limiar de Q usa a normalização Q* = Q(L/U)².
 
 ## Limites físicos
 
-O solver D3Q19 com colisão BGK usa baixo Reynolds e malha cartesiana. A geometria original recebe mapas interpolados. A aproximação de linhas à superfície é visual. O modelo não inclui solo, rodas em rotação ou modelo de turbulência de alto Reynolds. As visualizações são exploratórias e não foram validadas para projeto de veículos.
+O solver D3Q19 usa baixo Reynolds e malha cartesiana. Sem chão, usa BGK. No modo com piso, usa TRT com produto de relaxação 3/16 e reflexão a meia célula nas paredes móveis. O teto é deslizante. As forças são calculadas nos links do modelo e excluem a reação do chão. O modo com chão preenche o centro das células por interseção, enquanto o modo livre usa uma casca conservadora. A geometria original recebe mapas interpolados. A aproximação de linhas à superfície é visual. Não há modelo de turbulência de alto Reynolds. A resolução 48 exige bastante memória e ainda deixa apenas duas células na folga central do Fastback GT de fábrica. Uma malha insuficiente pode fechar o vão e distorcer as forças. Avalie a sensibilidade à malha e aos passos. As visualizações são exploratórias e não foram validadas para projeto de veículos.
 
 ## Desenvolvimento
 
@@ -19,6 +29,9 @@ A partir da raiz, execute os comandos abaixo com Node.js e npm instalados.
 ```
 npm ci --prefix Tunel/qa
 node build.cjs
+node Tunel/qa/roadtest.mjs 10 100 empty
+node Tunel/qa/roadtest.mjs 16 600 moving
+node Tunel/qa/importlimits.mjs
 ```
 
 O build gera Tunel/bundle.js e index.html. O GitHub Pages publica a raiz da branch main. Abra Tunel/3d.html para usar localmente. A versão 2D está em Tunel/index.html.
